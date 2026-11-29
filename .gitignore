@@ -46,3 +46,4 @@ docs/captures/
 # Fichiers compilés générés par Python
 __pycache__/
 *.pyc
+docs/demo-video/.compte-demo.env
