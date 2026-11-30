@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
 import { usePayment } from '@/contexts/PaymentContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
-import { isCashierAccount } from '@/lib/permissions';
+import { hasPermission } from '@/lib/permissions';
 import { QrScanner } from '@/components/payment/QrScanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -205,7 +205,7 @@ const Caisse = () => {
   const handleCancel = (p: Payment) => annuler(p);
 
   // ── Accès réservé : admin (pour test) ou staff avec la permission "cashier" ──
-  const allowed = accountRole === 'admin' || isCashierAccount(accountRole, staffPermissions);
+  const allowed = hasPermission(accountRole, staffPermissions, 'cashier');
   if (!allowed) return <Navigate to="/dashboard" replace />;
 
   return (

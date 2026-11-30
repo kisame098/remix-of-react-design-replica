@@ -51,6 +51,15 @@ describe('isCashierAccount', () => {
     expect(isCashierAccount('admin', ['cashier'])).toBe(false);
   });
 
+  it('la caisse EN PLUS d\'autres accès ne fait pas un compte caisse', () => {
+    expect(isCashierAccount('staff', ['students', 'teachers', 'payments', 'cashier', 'payroll'])).toBe(false);
+    expect(isCashierAccount('staff', ['credentials', 'cashier'])).toBe(false);
+  });
+
+  it('une valeur inconnue ne fait pas sortir de la caisse', () => {
+    expect(isCashierAccount('staff', ['cashier', 'tout'])).toBe(true);
+  });
+
   it('un personnel sans la permission caisse n\'en est pas un', () => {
     expect(isCashierAccount('staff', ['payments'])).toBe(false);
     expect(isCashierAccount('staff', null)).toBe(false);

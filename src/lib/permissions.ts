@@ -37,14 +37,25 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
 };
 
 /**
- * Un compte "caisse mobile" est un compte staff dont l'unique rôle est de
- * scanner/confirmer un paiement sur téléphone — il n'a accès à AUCUNE autre
- * section du dashboard, même si d'autres permissions sont cochées par erreur.
+ * Un compte "caisse mobile" est un compte staff dont l'UNIQUE accès est de
+ * scanner/confirmer un paiement sur téléphone : il est enfermé dans /caisse.
+ *
+ * Un personnel qui a la caisse EN PLUS d'autres accès (secrétaire qui encaisse
+ * aussi, cas courant en formation professionnelle) n'est PAS un compte caisse :
+ * il garde son tableau de bord, et peut toujours ouvrir /caisse. Avant, la
+ * seule case « Caisse mobile » suffisait à l'y enfermer, quels que soient ses
+ * autres accès.
  */
 export const isCashierAccount = (
   accountRole: string | null | undefined,
   staffPermissions: string[] | null | undefined,
-): boolean => accountRole === 'staff' && !!staffPermissions?.includes('cashier');
+): boolean => {
+  if (accountRole !== 'staff') return false;
+  const permissions = staffPermissions ?? [];
+  if (!permissions.includes('cashier')) return false;
+  // Seuls les vrais accès comptent : une valeur inconnue n'ouvre aucun écran.
+  return !permissions.some(p => p !== 'cashier' && p in PERMISSION_LABELS);
+};
 
 export const ALL_PERMISSION_KEYS = Object.keys(PERMISSION_LABELS) as PermissionKey[];
 

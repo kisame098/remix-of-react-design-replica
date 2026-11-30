@@ -150,9 +150,13 @@ describe('decideRoute — compte caisse mobile', () => {
     expect(decideRoute(caisse({ pathname: '/caisse' }))).toEqual({ type: 'afficher' });
   });
 
-  it('un compte caisse ne voit pas le dashboard, même avec d\'autres permissions cochées', () => {
-    expect(decideRoute(caisse({ staffPermissions: ['cashier', 'payments', 'grades'], pathname: '/paiements' })))
-      .toEqual({ type: 'rediriger', vers: '/caisse' });
+  it('un personnel qui a la caisse EN PLUS d\'autres accès garde son tableau de bord', () => {
+    // Le bug (formation pro) : la seule case « Caisse mobile » enfermait dans
+    // /caisse un personnel à qui l'on avait aussi donné élèves, paiements…
+    const mixte = caisse({ staffPermissions: ['cashier', 'payments', 'grades'] });
+    expect(decideRoute({ ...mixte, pathname: '/paiements' })).toEqual({ type: 'afficher' });
+    expect(decideRoute({ ...mixte, pathname: '/dashboard' })).toEqual({ type: 'afficher' });
+    expect(decideRoute({ ...mixte, pathname: '/caisse' })).toEqual({ type: 'afficher' });
   });
 
   it('est bien bloqué quand l\'abonnement l\'est', () => {
