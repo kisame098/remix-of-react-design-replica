@@ -286,7 +286,9 @@ const StudentRegistration = () => {
             <div>
               <h1 className="text-2xl font-bold text-foreground">Inscription Élève</h1>
               <p className="text-muted-foreground">
-                {currentYear ? `Année ${currentYear.name}` : 'Enregistrez un nouvel élève dans le système'}
+                {currentYear
+                  ? (/^année/i.test(currentYear.name.trim()) ? currentYear.name : `Année ${currentYear.name}`)
+                  : 'Enregistrez un nouvel élève dans le système'}
               </p>
             </div>
           </div>
