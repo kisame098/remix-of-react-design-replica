@@ -76,7 +76,3 @@ export const anneeASaisir = (o: {
     niveau: o.niveau, nbPeriodes: o.nbPeriodes, matieres: o.matieres, serie: o.serie,
   });
 };
-
-/** Une matière est « saisie » quand chaque élève a au moins une note. */
-export const matiereComplete = (annees: AnneeCursus[], matiere: string): boolean =>
-  annees.length > 0 && annees.every(a => a.matieres.find(m => m.matiere === matiere)?.notes.some(n => n.note !== null));
