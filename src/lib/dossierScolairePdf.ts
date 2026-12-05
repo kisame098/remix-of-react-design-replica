@@ -5,7 +5,7 @@ import {
   BAS, W, ajuste, bandeau, encadres, enTete, hauteurLigne, ou, piedDePage, signatures, tableau, type Colonne,
 } from '@/lib/styleBulletinPdf';
 import {
-  LIBELLE_SOURCE, cleMatiere, formatNote, libellePeriode, lignesDossier, moyenneMatiere, moyennesDeduites,
+  cleMatiere, formatNote, libellePeriode, lignesDossier, moyenneMatiere, moyennesDeduites,
   matiereRenseignee, type AnneeCursus, type TypeExamen,
 } from '@/lib/examens';
 
@@ -96,7 +96,6 @@ const pageRecap = (doc: jsPDF, d: DonneesDossiersScolaires, eleve: EleveDossier,
     ['Rang', ...parAnnee(a => rang(a.rangAnnuel, a.effectif))],
     ['Décision', ...parAnnee(a => ou(a.decision))],
     ['Établissement', ...lignes.map(l => (l.annee ? ou(l.annee.etablissement, d.ecole.nom) : ''))],
-    ['Origine des notes', ...lignes.map(l => (l.annee ? LIBELLE_SOURCE[l.annee.source] : ''))],
   ];
   const toutes = [...corps, ...synthese];
   const rowH = hauteurLigne(toutes.length + 1, BAS - 40 - y);
@@ -186,9 +185,6 @@ const pageAnnee = (doc: jsPDF, d: DonneesDossiersScolaires, eleve: EleveDossier,
   }
   y += 21;
 
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(7);
-  doc.text(`Notes : ${LIBELLE_SOURCE[a.source].toLowerCase()}${a.reprisSenclass ? ", corrigées par l'école" : ''}.`, MARGIN, y + 4);
   signatures(doc, y + 22, ['Le Professeur principal', "Le Chef d'établissement"]);
 };
 
