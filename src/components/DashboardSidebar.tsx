@@ -33,7 +33,7 @@ import {
   Globe,
   Compass,
 } from 'lucide-react';
-import { accesSiteWeb, menuPourMode, modeDeLEcole, urlMenuActive, type IconeMenu } from '@/lib/modeGestion';
+import { accesExamensNationaux, accesSiteWeb, menuPourMode, modeDeLEcole, urlMenuActive, type IconeMenu } from '@/lib/modeGestion';
 import { lireReglagesFinancements } from '@/lib/financements';
 import { accesGuide } from '@/lib/guide';
 import { ouvrirGuide } from '@/lib/signauxGuide';
@@ -62,9 +62,10 @@ export const DashboardSidebar = () => {
   const financements = useMemo(() => lireReglagesFinancements(school?.settings).actif, [school?.settings]);
   const avecGuide = accesGuide(school, accountRole, staffPermissions);
   const siteWeb = accesSiteWeb(school, accountRole);
+  const examens = accesExamensNationaux(school);
   const visibleMenuItems = useMemo(
-    () => menuPourMode(mode, { financements, siteWeb }).filter(item => !item.permission || hasPermission(accountRole, staffPermissions, item.permission)),
-    [mode, financements, siteWeb, accountRole, staffPermissions]
+    () => menuPourMode(mode, { financements, siteWeb, examens }).filter(item => !item.permission || hasPermission(accountRole, staffPermissions, item.permission)),
+    [mode, financements, siteWeb, examens, accountRole, staffPermissions]
   );
   // Une seule rubrique s'allume à la fois — la plus précise, même quand deux
   // URLs se chevauchent par préfixe (ex : /formation et /formation/formations).

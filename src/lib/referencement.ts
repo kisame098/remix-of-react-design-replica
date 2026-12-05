@@ -40,6 +40,7 @@ const PAGES_PRIVEES: [prefixe: string, titre: string][] = [
   ['/classes',            'Classes'],
   ['/notes',              'Notes'],
   ['/filieres',           'Cursus'],
+  ['/examens',            'Examens (Bac, BFEM)'],
   ['/emplois-du-temps',   'Emplois du temps'],
   ['/presences',          'Présences'],
   ['/paiements',          'Paiements'],

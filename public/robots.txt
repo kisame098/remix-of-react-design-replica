@@ -14,6 +14,7 @@ Disallow: /professeurs
 Disallow: /classes
 Disallow: /notes
 Disallow: /filieres
+Disallow: /examens
 Disallow: /emplois-du-temps
 Disallow: /presences
 Disallow: /paiements
