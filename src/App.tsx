@@ -82,6 +82,9 @@ const Financements = lazy(() => import("./pages/formation/Financements"));
 const FinancementsOrganisme = lazy(() => import("./pages/formation/FinancementsOrganisme"));
 const Documents = lazy(() => import("./pages/formation/Documents"));
 const DocumentsEcole = lazy(() => import("./pages/DocumentsEcole"));
+// Examens nationaux (Bac, BFEM) — mode classique, écoles bêta.
+const ExamensNationaux = lazy(() => import("./pages/examens/ExamensNationaux"));
+const SessionExamen = lazy(() => import("./pages/examens/SessionExamen"));
 const FormationDetail = lazy(() => import("./pages/formation/FormationDetail"));
 const NiveauProgramme = lazy(() => import("./pages/formation/NiveauProgramme"));
 const PlatformStats         = lazy(() => import("./pages/platform/PlatformStats"));
@@ -203,6 +206,8 @@ const App = () => (
                     <Route path="/filieres" element={<ModeRoute mode="classique"><RequirePermission permission="grades"><Filieres /></RequirePermission></ModeRoute>} />
                     <Route path="/filieres/:filiereId" element={<ModeRoute mode="classique"><RequirePermission permission="grades"><FiliereEditor /></RequirePermission></ModeRoute>} />
                     <Route path="/documents" element={<ModeRoute mode="classique"><RequirePermission permission="students"><DocumentsEcole /></RequirePermission></ModeRoute>} />
+                    <Route path="/examens" element={<ModeRoute mode="classique"><RequirePermission permission="examens"><ExamensNationaux /></RequirePermission></ModeRoute>} />
+                    <Route path="/examens/:sessionId" element={<ModeRoute mode="classique"><RequirePermission permission="examens"><SessionExamen /></RequirePermission></ModeRoute>} />
                     <Route path="/formation/formations" element={
                       <ModeRoute mode="formation_pro"><RequirePermission permission="grades"><Formations /></RequirePermission></ModeRoute>
                     } />

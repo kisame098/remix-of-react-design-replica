@@ -18,7 +18,8 @@ export type PermissionKey =
   | 'cashier'
   | 'payroll'
   | 'reductions'
-  | 'financements';
+  | 'financements'
+  | 'examens';
 
 export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   students:    'Élèves (inscription, gestion)',
@@ -34,6 +35,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   payroll:     'Gestion des salaires',
   reductions:  'Accorder des réductions (tarif personnalisé d\'un élève)',
   financements: 'Financements (dossiers des apprenants financés : 3FPT…)',
+  examens:     'Examens nationaux (Bac, BFEM : candidats, dossiers scolaires)',
 };
 
 /**
@@ -78,6 +80,7 @@ export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
   '/paiements':         'payments',
   '/salaires':          'payroll',
   '/identifiants':      'credentials',
+  '/examens':           'examens',
 };
 
 /**

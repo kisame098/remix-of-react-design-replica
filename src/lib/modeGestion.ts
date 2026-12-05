@@ -58,6 +58,8 @@ const SALAIRES: ItemMenu = { title: 'Gestion Salaires', url: '/salaires', icon: 
 const IDENTIFIANTS: ItemMenu = { title: 'Gestion Identifiants', url: '/identifiants', icon: 'identifiants', permission: 'credentials' };
 /** Modèles HTML de l'école (certificats, attestations…) — mode classique seulement : la formation pro a sa propre rubrique Documents. */
 const DOCUMENTS_ECOLE: ItemMenu = { title: 'Documents', url: '/documents', icon: 'documents', permission: 'students' };
+/** Bac et BFEM : candidats, dossiers scolaires (docs/examens_nationaux_cahier_des_charges.md). Écoles bêta-testeuses. */
+export const RUBRIQUE_EXAMENS_NATIONAUX: ItemMenu = { title: 'Examens (Bac, BFEM)', url: '/examens', icon: 'examens', permission: 'examens', beta: true };
 
 /**
  * Rubriques propres au mode formation professionnelle. Pour l'instant, chacune
@@ -82,7 +84,7 @@ export const RUBRIQUES_FORMATION_PRO: (ItemMenu & { description: string })[] = [
 ];
 
 /** Pages du mode classique qui n'existent plus dans le mode formation professionnelle. */
-export const URLS_CLASSIQUES_MASQUEES = ['/classes', '/notes', '/filieres', '/documents'] as const;
+export const URLS_CLASSIQUES_MASQUEES = ['/classes', '/notes', '/filieres', '/documents', '/examens'] as const;
 
 /**
  * Apprenants financés (3FPT…) : la rubrique n'apparaît que si l'école a
@@ -99,9 +101,13 @@ export const RUBRIQUE_FINANCEMENTS: ItemMenu = {
 export const accesSiteWeb = (school: object | null | undefined, accountRole: string | null | undefined): boolean =>
   !!school && accountRole === 'admin';
 
+/** Examens nationaux : écoles bêta-testeuses, mode classique (le mode formation a son propre module Examens). */
+export const accesExamensNationaux = (school: { beta_testeur?: boolean | null; management_mode?: string | null } | null | undefined): boolean =>
+  school?.beta_testeur === true && modeDeLEcole(school) === 'classique';
+
 export const RUBRIQUE_SITE_WEB: ItemMenu = { title: 'Site web', url: '/site-web', icon: 'siteweb' };
 
-export const menuPourMode = (mode: ModeGestion, options: { financements?: boolean; siteWeb?: boolean } = {}): ItemMenu[] => {
+export const menuPourMode = (mode: ModeGestion, options: { financements?: boolean; siteWeb?: boolean; examens?: boolean } = {}): ItemMenu[] => {
   const siteWeb = options.siteWeb ? [RUBRIQUE_SITE_WEB] : [];
   if (mode === 'formation_pro') {
     return [
@@ -113,7 +119,7 @@ export const menuPourMode = (mode: ModeGestion, options: { financements?: boolea
   }
   return [
     DASHBOARD, INSCRIPTION_ELEVES, GESTION_ELEVES, INSCRIPTION_PROFS, GESTION_PROFS,
-    GESTION_CLASSE, GESTION_NOTES, CURSUS, EMPLOIS, PRESENCES, PAIEMENTS, SALAIRES, IDENTIFIANTS, DOCUMENTS_ECOLE, ...siteWeb,
+    GESTION_CLASSE, GESTION_NOTES, CURSUS, ...(options.examens ? [RUBRIQUE_EXAMENS_NATIONAUX] : []), EMPLOIS, PRESENCES, PAIEMENTS, SALAIRES, IDENTIFIANTS, DOCUMENTS_ECOLE, ...siteWeb,
   ];
 };
 
