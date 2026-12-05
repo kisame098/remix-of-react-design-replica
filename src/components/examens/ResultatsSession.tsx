@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, Award, Check, ClipboardPaste, Info, Loader2, Lock, LockOpen, Search, Target, TrendingUp, Trophy, UserX, XCircle,
+  AlertCircle, Award, Check, Info, Loader2, Lock, LockOpen, Search, Target, TrendingUp, Trophy, XCircle,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { chargerResultatsPasses, type SessionExamen } from '@/hooks/useExamensNationaux';
 import { LIBELLE_EXAMEN, formatNote } from '@/lib/examens';
 import {
-  LIBELLE_STATUT, STATUTS, bilan, estAdmis, fiabilite, lireListe, mentionDeduite,
-  type LigneLue, type ResultatCandidat, type StatutResultat,
+  LIBELLE_STATUT, STATUTS, bilan, estAdmis, fiabilite, mentionDeduite,
+  type ResultatCandidat, type StatutResultat,
 } from '@/lib/examensResultats';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from '@/hooks/use-toast';
 import { nomComplet, type DonneesSession, type InfosCandidat } from './infosCandidat';
 import { usePrevisions, type LignePrevision } from './PrevisionsSession';
@@ -49,7 +47,6 @@ export const ResultatsSession = ({ session, infos, donnees, cursusLoading }: {
 
   const [classe, setClasse] = useState('toutes');
   const [recherche, setRecherche] = useState('');
-  const [coller, setColler] = useState(false);
   const [passees, setPassees] = useState<{ annee: string; taux: number | null; presents: number }[]>([]);
   useEffect(() => {
     if (!school?.id) return;
@@ -111,12 +108,6 @@ export const ResultatsSession = ({ session, infos, donnees, cursusLoading }: {
     }, 800));
   };
 
-  const basculerVerrou = async () => {
-    try {
-      await donnees.verrouiller(!verrou);
-      toast({ title: verrou ? 'Session rouverte' : 'Session verrouillée', description: verrou ? 'Les résultats se modifient de nouveau.' : 'Les résultats ne se modifient plus.' });
-    } catch (e) { toast({ title: 'Erreur', description: (e as Error).message, variant: 'destructive' }); }
-  };
 
   // Taux par classe, et par série.
   const groupes = (cle: (i: InfosCandidat) => string | undefined) => {
@@ -143,18 +134,12 @@ export const ResultatsSession = ({ session, infos, donnees, cursusLoading }: {
             {etat === 'saved' && <span className="flex items-center gap-1 justify-end text-green-600"><Check className="h-3.5 w-3.5" />Enregistré</span>}
             {etat === 'error' && <span className="flex items-center gap-1 justify-end text-destructive"><AlertCircle className="h-3.5 w-3.5" />Erreur</span>}
           </span>
-          <Button variant="outline" size="sm" className="gap-1.5 h-9" disabled={bloque} onClick={() => setColler(true)}>
-            <ClipboardPaste className="h-4 w-4" />Coller une liste
-          </Button>
-          <Button variant={verrou ? 'outline' : 'secondary'} size="sm" className="gap-1.5 h-9" onClick={basculerVerrou}>
-            {verrou ? <><LockOpen className="h-4 w-4" />Rouvrir</> : <><Lock className="h-4 w-4" />Verrouiller</>}
-          </Button>
         </div>
       </div>
 
       {verrou && (
         <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-          <Lock className="h-4 w-4" />Session verrouillée : les résultats sont en lecture seule. « Rouvrir » pour corriger.
+          <Lock className="h-4 w-4" />Session verrouillée : les résultats sont en lecture seule. « Rouvrir » (en haut à droite) pour corriger.
         </div>
       )}
 
@@ -372,69 +357,22 @@ export const ResultatsSession = ({ session, infos, donnees, cursusLoading }: {
         </CardContent>
       </Card>
 
-      <CollerListe ouvert={coller} onFermer={() => setColler(false)} candidats={tous}
-        onAppliquer={lignes => enregistrer(lignes.map(l => {
-          const i = infos.get(l.candidatId!)!;
-          return { candidatId: l.candidatId!, resultat: completer(i, { statut: l.statut!, moyenne: l.statut === 'absent' ? undefined : l.moyenne, mention: l.mention }) };
-        }))} />
     </div>
   );
 };
 
-/** Coller une liste (relevé officiel, tableur) : aperçu de ce qui est reconnu, puis enregistrement. */
-const CollerListe = ({ ouvert, onFermer, candidats, onAppliquer }: {
-  ouvert: boolean; onFermer: () => void; candidats: InfosCandidat[]; onAppliquer: (l: LigneLue[]) => Promise<void>;
-}) => {
-  const [texte, setTexte] = useState('');
-  const [enCours, setEnCours] = useState(false);
-  const lues = useMemo(() => lireListe(texte, candidats.map(i => ({
-    id: i.candidat.id, nom: nomComplet(i), numeroTable: i.candidat.numeroTable, matricule: i.matricule,
-  }))), [texte, candidats]);
-  const valides = lues.filter(l => l.candidatId && l.statut);
-  const nom = (id?: string) => { const i = candidats.find(x => x.candidat.id === id); return i ? nomComplet(i) : ''; };
-  const appliquer = async () => {
-    setEnCours(true);
-    try { await onAppliquer(valides); toast({ title: `${valides.length} résultat${valides.length > 1 ? 's' : ''} enregistré${valides.length > 1 ? 's' : ''}` }); setTexte(''); onFermer(); }
-    finally { setEnCours(false); }
+/** Verrouiller / rouvrir les résultats : en haut à droite de la page de la session. */
+export const BoutonVerrou = ({ session, donnees }: { session: SessionExamen; donnees: DonneesSession }) => {
+  const verrou = session.verrouillee;
+  const basculer = async () => {
+    try {
+      await donnees.verrouiller(!verrou);
+      toast({ title: verrou ? 'Session rouverte' : 'Session verrouillée', description: verrou ? 'Les résultats se modifient de nouveau.' : 'Les résultats ne se modifient plus.' });
+    } catch (e) { toast({ title: 'Erreur', description: (e as Error).message, variant: 'destructive' }); }
   };
   return (
-    <Dialog open={ouvert} onOpenChange={o => !o && onFermer()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Coller une liste de résultats</DialogTitle>
-          <DialogDescription>
-            Une ligne par candidat, copiée du relevé ou d'un tableur : son numéro de table, son matricule ou son nom, et le résultat
-            (admis, second tour, ajourné, absent), avec la mention et la moyenne (à virgule) si elles y sont.
-          </DialogDescription>
-        </DialogHeader>
-        <Textarea rows={7} value={texte} onChange={e => setTexte(e.target.value)} aria-label="Liste collée"
-          placeholder={'12345  DIOP Awa  Admis  Assez Bien  12,45\n12346  FALL Moussa  Ajourné  8,90'} />
-        {lues.length > 0 && (
-          <div className="rounded-lg border divide-y max-h-64 overflow-y-auto text-sm">
-            {lues.map((l, k) => (
-              <div key={k} className="flex items-center gap-2 px-3 py-1.5">
-                {l.candidatId && l.statut
-                  ? <Check className="h-3.5 w-3.5 text-green-600 flex-shrink-0" />
-                  : <UserX className="h-3.5 w-3.5 text-amber-500 flex-shrink-0" />}
-                <span className="flex-1 truncate">
-                  {l.candidatId ? <strong>{nom(l.candidatId)}</strong> : <span className="text-muted-foreground">{l.ligne}</span>}
-                  {l.candidatId && !l.statut && <span className="text-amber-600"> — résultat non reconnu</span>}
-                  {!l.candidatId && <span className="text-amber-600"> — candidat non reconnu</span>}
-                </span>
-                {l.statut && <span className={COULEUR_STATUT[l.statut]}>{LIBELLE_STATUT[l.statut]}</span>}
-                {l.mention && <Badge variant="secondary" className="font-normal">{l.mention}</Badge>}
-                {l.moyenne !== undefined && <span className="text-muted-foreground">{formatNote(l.moyenne)}</span>}
-              </div>
-            ))}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onFermer}>Annuler</Button>
-          <Button onClick={appliquer} disabled={!valides.length || enCours}>
-            {enCours && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}Enregistrer {valides.length || ''} résultat{valides.length > 1 ? 's' : ''}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <Button variant={verrou ? 'outline' : 'secondary'} size="sm" className="gap-1.5 h-9" onClick={basculer}>
+      {verrou ? <><LockOpen className="h-4 w-4" />Rouvrir</> : <><Lock className="h-4 w-4" />Verrouiller</>}
+    </Button>
   );
 };
