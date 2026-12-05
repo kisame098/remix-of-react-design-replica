@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { anneeASaisir, matiereComplete, niveauxASaisir, situationAnnee, statsClasseNiveau } from './examensSaisie';
+import { anneeASaisir, niveauxASaisir, situationAnnee, statsClasseNiveau } from './examensSaisie';
 import { anneeVide, type AnneeCursus } from './examens';
 
 const annee = (o: Partial<AnneeCursus> & { note?: number }): AnneeCursus => {
@@ -48,11 +48,5 @@ describe('saisie des années passées', () => {
     expect(a.nbPeriodes).toBe(3);
     expect(a.matieres[0].notes[0].note).toBe(14);
     expect(a.matieres.map(m => m.matiere)).toEqual(['Maths', 'SVT']);
-  });
-
-  it('une matière est saisie quand chaque élève a au moins une note', () => {
-    expect(matiereComplete([annee({ note: 12 }), annee({ note: 9 })], 'Maths')).toBe(true);
-    expect(matiereComplete([annee({ note: 12 }), annee({})], 'Maths')).toBe(false);
-    expect(matiereComplete([], 'Maths')).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ListPlus, Loader2, Plus, Trash2 } from 'lucide-react';
 import {
   depuisBrouillon, moyennesDeduites, decisionProposee, formatNote, redimensionnerPeriodes, versBrouillon,
@@ -18,12 +18,18 @@ import { toast } from '@/hooks/use-toast';
 // SAISIR / CORRIGER UNE ANNÉE DU LIVRET — une fenêtre, un sujet : l'année.
 // Les moyennes et la décision laissées vides se déduisent des notes (elles
 // s'affichent en gris dans la case) ; une valeur tapée l'emporte toujours.
+//
+// Deux formes, le même tableau : une fenêtre (fiche du candidat, bouton
+// Enregistrer), ou intégré à une page (Dossiers scolaires, élève par élève),
+// enregistré tout seul 800 ms après la dernière frappe, comme les notes.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const SANS_DECISION = '__aucune__';
 
-export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onEnregistrer, onFermer }: {
-  titre: string;
+export type EtatEnregistrement = 'idle' | 'saving' | 'saved' | 'error' | 'invalide';
+
+export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onEnregistrer, onFermer, enLigne, onEtat }: {
+  titre?: string;
   description?: string;
   annee: AnneeCursus;
   /** Programmes du Cursus pour ce niveau : pour reprendre leurs matières. */
@@ -31,10 +37,46 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
   /** Moyenne de passage du cycle (Paramètres → Scolarité). */
   seuil: number;
   onEnregistrer: (annee: AnneeCursus) => Promise<void>;
-  onFermer: () => void;
+  onFermer?: () => void;
+  /** Intégré à la page, enregistrement automatique. */
+  enLigne?: boolean;
+  onEtat?: (e: EtatEnregistrement) => void;
 }) => {
   const [b, setB] = useState<BrouillonAnnee>(() => versBrouillon(annee));
   const [enCours, setEnCours] = useState(false);
+
+  // ─── Enregistrement automatique (forme intégrée) ──────────────────────────
+  const envoye = useRef(JSON.stringify(b));
+  const dernier = useRef(b);
+  dernier.current = b;
+  const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rappels = useRef({ onEnregistrer, onEtat, annee, seuil });
+  rappels.current = { onEnregistrer, onEtat, annee, seuil };
+  const enregistrerSeul = async (brouillon: BrouillonAnnee) => {
+    const { onEnregistrer: ecrire, onEtat: etat, annee: base, seuil: s } = rappels.current;
+    const r = depuisBrouillon(brouillon, base);
+    if (!r.annee) { etat?.('invalide'); return; }
+    const d = moyennesDeduites(r.annee);
+    const finale = r.annee.decision ? r.annee : { ...r.annee, decision: decisionProposee(d.annuelle, s) };
+    try {
+      await ecrire(finale);
+      envoye.current = JSON.stringify(brouillon);
+      etat?.('saved');
+    } catch (e) {
+      etat?.('error');
+      toast({ title: 'Erreur de sauvegarde', description: (e as Error).message, variant: 'destructive' });
+    }
+  };
+  useEffect(() => {
+    if (!enLigne || JSON.stringify(b) === envoye.current) return;
+    if (minuteur.current) clearTimeout(minuteur.current);
+    rappels.current.onEtat?.('saving');
+    minuteur.current = setTimeout(() => { minuteur.current = null; void enregistrerSeul(dernier.current); }, 800);
+  }, [b, enLigne]);
+  // En changeant d'élève : ce qui attend part tout de suite.
+  useEffect(() => () => {
+    if (minuteur.current) { clearTimeout(minuteur.current); void enregistrerSeul(dernier.current); }
+  }, []);
 
   const maj = (f: (x: BrouillonAnnee) => void) => setB(prev => { const n = structuredClone(prev); f(n); return n; });
 
@@ -76,7 +118,7 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
     setEnCours(true);
     try {
       await onEnregistrer(finale);
-      onFermer();
+      onFermer?.();
     } catch (e) {
       toast({ title: 'Non enregistrée', description: (e as Error).message, variant: 'destructive' });
     } finally {
@@ -87,14 +129,8 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
   const P = Array.from({ length: b.nbPeriodes }, (_, i) => i);
   const nomP = (i: number) => (b.nbPeriodes === 3 ? `Trim. ${i + 1}` : `Sem. ${i + 1}`);
 
-  return (
-    <Dialog open onOpenChange={o => !o && onFermer()}>
-      <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{titre}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-
+  const corps = (
+      <>
         <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
           <div className="space-y-1.5">
             <Label>Année scolaire</Label>
@@ -216,8 +252,21 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
           Saisie minimale acceptée : la moyenne annuelle seule suffit. Les cases grises sont calculées depuis les notes ; tapez une
           valeur pour reprendre celle du livret.
         </p>
+      </>
+  );
+
+  if (enLigne) return <div className="space-y-4">{corps}</div>;
+
+  return (
+    <Dialog open onOpenChange={o => !o && onFermer?.()}>
+      <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{titre}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        {corps}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onFermer}>Annuler</Button>
+          <Button variant="outline" onClick={() => onFermer?.()}>Annuler</Button>
           <Button onClick={enregistrer} disabled={enCours}>{enCours && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Enregistrer</Button>
         </div>
       </DialogContent>
