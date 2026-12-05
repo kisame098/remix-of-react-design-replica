@@ -3,14 +3,14 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { generateStaffDisplayId } from '@/lib/accountUtils';
 import { MIN_MOT_DE_PASSE, normaliserEmail, verifierComptePersonnel } from '@/lib/comptePersonnel';
-import { ALL_PERMISSION_KEYS, PERMISSION_LABELS, PermissionKey } from '@/lib/permissions';
+import { PERMISSION_LABELS, PermissionKey, basculerPermission, caisseMelangee } from '@/lib/permissions';
+import { CasesAcces } from '@/components/identity/CasesAcces';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
@@ -49,11 +49,7 @@ const PermissionsEditor = ({ staff, isAdmin, onSaved }: {
   const [saving,   setSaving]   = useState(false);
 
   const toggle = (key: PermissionKey) => {
-    setSelected(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
-    });
+    setSelected(prev => new Set(basculerPermission(Array.from(prev), key)));
   };
 
   const save = async () => {
@@ -85,13 +81,8 @@ const PermissionsEditor = ({ staff, isAdmin, onSaved }: {
       </PopoverTrigger>
       <PopoverContent className="w-72 space-y-3" align="end">
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Sections accessibles</p>
-        <div className="space-y-2 max-h-64 overflow-y-auto">
-          {ALL_PERMISSION_KEYS.map(key => (
-            <label key={key} className="flex items-center gap-2 text-sm cursor-pointer">
-              <Checkbox checked={selected.has(key)} onCheckedChange={() => toggle(key)} />
-              {PERMISSION_LABELS[key]}
-            </label>
-          ))}
+        <div className="max-h-72 overflow-y-auto">
+          <CasesAcces value={selected} onToggle={toggle} />
         </div>
         <Button size="sm" className="w-full gap-1.5" onClick={save} disabled={saving}>
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
@@ -166,11 +157,7 @@ const PersonnelManagement = () => {
   };
 
   const togglePermission = (key: PermissionKey) => {
-    setPermissions(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
-      return next;
-    });
+    setPermissions(prev => new Set(basculerPermission(Array.from(prev), key)));
   };
 
   const handleCreate = async () => {
@@ -326,6 +313,11 @@ const PersonnelManagement = () => {
                             <Badge key={p} variant="secondary" className="text-[10px]">{PERMISSION_LABELS[p]}</Badge>
                           ))}
                         </div>
+                        {caisseMelangee(row.permissions) && (
+                          <p className="text-[11px] text-amber-700 mb-2 max-w-56">
+                            Caisse + autres accès : ne voit que la caisse. Modifiez ses accès.
+                          </p>
+                        )}
                         {row.memberId && (
                           <PermissionsEditor
                             staff={row}
@@ -401,17 +393,8 @@ const PersonnelManagement = () => {
 
             <div className="space-y-1.5">
               <Label>Accès autorisés</Label>
-              <div className="space-y-2 border rounded-lg p-3">
-                {ALL_PERMISSION_KEYS.map(key => (
-                  <label key={key} className="flex items-center gap-2 text-sm cursor-pointer">
-                    <Checkbox
-                      checked={permissions.has(key)}
-                      onCheckedChange={() => togglePermission(key)}
-                      disabled={submitting}
-                    />
-                    {PERMISSION_LABELS[key]}
-                  </label>
-                ))}
+              <div className="border rounded-lg p-3">
+                <CasesAcces value={permissions} onToggle={togglePermission} disabled={submitting} />
               </div>
             </div>
 

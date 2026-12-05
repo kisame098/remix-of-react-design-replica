@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  hasPermission, isCashierAccount, ALL_PERMISSION_KEYS, ROUTE_PERMISSIONS, PERMISSION_LABELS,
+  hasPermission, isCashierAccount, basculerPermission, caisseMelangee, ALL_PERMISSION_KEYS, ROUTE_PERMISSIONS, PERMISSION_LABELS,
   type PermissionKey,
 } from './permissions';
 
@@ -55,6 +55,30 @@ describe('isCashierAccount', () => {
     expect(isCashierAccount('staff', ['payments'])).toBe(false);
     expect(isCashierAccount('staff', null)).toBe(false);
     expect(isCashierAccount(null, ['cashier'])).toBe(false);
+  });
+});
+
+describe('« Caisse mobile » ne se combine avec aucun autre accès', () => {
+  it('cocher la caisse décoche tous les autres accès', () => {
+    expect(basculerPermission(['students', 'payments'], 'cashier')).toEqual(['cashier']);
+  });
+
+  it('cocher un autre accès décoche la caisse', () => {
+    expect(basculerPermission(['cashier'], 'payments')).toEqual(['payments']);
+  });
+
+  it('sans la caisse, les accès s\'ajoutent et se retirent normalement', () => {
+    expect(basculerPermission(['students'], 'payments')).toEqual(['students', 'payments']);
+    expect(basculerPermission(['students', 'payments'], 'students')).toEqual(['payments']);
+    expect(basculerPermission(['cashier'], 'cashier')).toEqual([]);
+  });
+
+  it('un compte d\'avant la règle (caisse + autres) est repéré, et se corrige en un clic', () => {
+    const ancien: PermissionKey[] = ['cashier', 'students'];
+    expect(caisseMelangee(ancien)).toBe(true);
+    expect(caisseMelangee(basculerPermission(ancien, 'cashier'))).toBe(false);
+    expect(caisseMelangee(['cashier'])).toBe(false);
+    expect(caisseMelangee(['students', 'payments'])).toBe(false);
   });
 });
 
