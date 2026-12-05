@@ -111,4 +111,21 @@ describe('Saisie des notes d\'une année passée', () => {
     expect(screen.getByRole('combobox', { name: 'Classe' })).toHaveTextContent('Classe de 1ère');
     expect(screen.getByText('DIOP')).toBeInTheDocument();
   });
+
+  it('moyennes générales : celle du bulletin, l\'effectif de SA classe, et une matière non suivie n\'est pas gardée', async () => {
+    infos = new Map([['b', eleve('b', 'FALL')]]);
+    afficher();
+    fireEvent.click(screen.getByRole('button', { name: 'Moyennes générales' }));
+    vi.useFakeTimers();
+    fireEvent.change(screen.getByLabelText('Effectif de sa classe'), { target: { value: '52' } });
+    fireEvent.change(screen.getAllByPlaceholderText('-').find(e => (e as HTMLInputElement).step === '0.01')!, { target: { value: '13.4' } });
+    await act(async () => { vi.advanceTimersByTime(900); });
+    vi.useRealTimers();
+    await waitFor(() => expect(enregistrerAnnees).toHaveBeenCalledTimes(1));
+    const { annee } = enregistrerAnnees.mock.calls[0][0][0];
+    expect(annee.effectif).toBe(52);
+    expect(annee.periodes[0].moyenne).toBe(13.4);
+    // Maths n'a aucune note pour cet élève : elle n'entre pas dans son dossier.
+    expect(annee.matieres).toEqual([]);
+  });
 });

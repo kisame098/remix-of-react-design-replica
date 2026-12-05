@@ -263,3 +263,14 @@ describe('formulaire de saisie', () => {
     expect(depuisBrouillon(b, { niveau: '1ère' }).annee?.matieres).toHaveLength(1);
   });
 });
+
+describe('matière suivie', () => {
+  it('une matière sans note, sans rang ni appréciation n\'est pas affichée', async () => {
+    const { matiereRenseignee } = await import('./examens');
+    const vide = { matiere: 'Espagnol', coefficient: 2, notes: [{ note: null, rang: null }, { note: null, rang: null }] };
+    expect(matiereRenseignee(vide)).toBe(false);
+    expect(matiereRenseignee({ ...vide, notes: [{ note: 11, rang: null }, { note: null, rang: null }] })).toBe(true);
+    expect(matiereRenseignee({ ...vide, notes: [{ note: null, rang: 4 }, { note: null, rang: null }] })).toBe(true);
+    expect(matiereRenseignee({ ...vide, appreciation: 'Absent' })).toBe(true);
+  });
+});
