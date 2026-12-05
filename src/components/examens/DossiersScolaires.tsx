@@ -1,19 +1,22 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, CheckCircle2, ChevronRight, FileText, Loader2, Users } from 'lucide-react';
+import { BookOpen, CheckCircle2, ChevronRight, Loader2, Users } from 'lucide-react';
 import type { SessionExamen } from '@/hooks/useExamensNationaux';
-import { LIBELLE_EXAMEN, NIVEAU_EXAMEN, anneeScolaireDuNiveau } from '@/lib/examens';
+import { LIBELLE_EXAMEN, NIVEAU_EXAMEN } from '@/lib/examens';
 import { niveauxASaisir, situationAnnee, statsClasseNiveau } from '@/lib/examensSaisie';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import type { InfosCandidat } from './infosCandidat';
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DOSSIERS SCOLAIRES — comme Gestion des notes : une carte par classe, ici
-// pour chaque année passée du cycle (2nde, 1ère pour le Bac). La carte dit ce
-// que SenClass connaît déjà et ce qui reste à saisir ; un clic ouvre la
-// saisie, construite comme celle d'une matière.
+// DOSSIERS SCOLAIRES — comme Gestion des notes : une carte par classe
+// d'examen (Tle S1, 3ème A…). La carte dit, pour chaque classe passée (2nde,
+// 1ère…), ce qui reste à saisir ; un clic ouvre la saisie, où l'on choisit la
+// classe passée comme on choisit le programme.
 // ═══════════════════════════════════════════════════════════════════════════
+
+/** La saisie d'une classe d'examen : elle s'ouvre sur la première classe passée qui a quelque chose à saisir. */
+export const urlSaisieClasse = (sessionId: string, classId: string) => `/examens/${sessionId}/dossiers/${classId}`;
 
 export const urlSaisieAnnee = (sessionId: string, classId: string, niveau: string) =>
   `/examens/${sessionId}/dossiers/${classId}/${encodeURIComponent(niveau)}`;
@@ -58,60 +61,54 @@ export const DossiersScolaires = ({ session, infos, cursusLoading }: {
             <p>Aucun candidat pour {session.nom}</p>
           </CardContent>
         </Card>
-      ) : niveaux.map(niveau => (
-        <section key={niveau} className="space-y-3">
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{niveau}</h3>
-            <span className="text-xs text-muted-foreground">
-              année {anneeScolaireDuNiveau(session.type, session.anneeScolaire, niveau)} pour un élève sans redoublement
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {classes.map(c => {
-              const s = statsClasseNiveau(c.eleves.map(e => situationAnnee(e.lignes.find(l => l.niveau === niveau))));
-              const rien = s.senclass === s.total;
-              const ouvrir = () => navigate(urlSaisieAnnee(session.id, c.id, niveau));
-              return (
-                <button key={c.id} onClick={ouvrir} className="text-left group" data-guide="examens:carte-dossier">
-                  <Card className={`transition-all h-full cursor-pointer ${rien ? 'bg-muted/30' : 'hover:shadow-md hover:border-primary/40'}`}>
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between mb-3">
-                        <div className={`p-2 rounded-lg ${rien ? 'bg-green-500/10 text-green-600' : 'bg-primary/10 text-primary'}`}>
-                          {rien ? <CheckCircle2 className="h-5 w-5" /> : <BookOpen className="h-5 w-5" />}
-                        </div>
-                        <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors mt-1" />
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {classes.map(c => {
+            // Pour chaque classe passée : où en sont les élèves de cette classe d'examen.
+            const parNiveau = niveaux.map(n => ({ n, s: statsClasseNiveau(c.eleves.map(e => situationAnnee(e.lignes.find(l => l.niveau === n)))) }));
+            const total = parNiveau.reduce((t, x) => t + x.s.total, 0);
+            const restants = parNiveau.reduce((t, x) => t + x.s.restants, 0);
+            const pourcentage = total ? Math.round(((total - restants) / total) * 100) : 0;
+            const toutSenclass = parNiveau.every(x => x.s.senclass === x.s.total);
+            return (
+              <button key={c.id} onClick={() => navigate(urlSaisieClasse(session.id, c.id))} className="text-left group" data-guide="examens:carte-dossier">
+                <Card className="hover:shadow-md hover:border-primary/40 transition-all h-full cursor-pointer">
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between mb-3">
+                      <div className={`p-2 rounded-lg ${pourcentage === 100 ? 'bg-green-500/10 text-green-600' : 'bg-primary/10 text-primary'}`}>
+                        {pourcentage === 100 ? <CheckCircle2 className="h-5 w-5" /> : <BookOpen className="h-5 w-5" />}
                       </div>
-                      <h4 className="font-semibold text-foreground">{c.nom}</h4>
-                      <p className="text-xs text-muted-foreground mb-2">Candidats au {LIBELLE_EXAMEN[session.type]} · leur {niveau}</p>
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1"><Users className="h-3 w-3" />{s.total} élève{s.total > 1 ? 's' : ''}</span>
-                          {s.documents > 0 && <span className="flex items-center gap-1"><FileText className="h-3 w-3" />{s.documents} document{s.documents > 1 ? 's' : ''}</span>}
+                      <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors mt-1" />
+                    </div>
+                    <h4 className="font-semibold text-foreground">{c.nom}</h4>
+                    <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+                      <Users className="h-3 w-3" />{c.eleves.length} candidat{c.eleves.length > 1 ? 's' : ''} au {LIBELLE_EXAMEN[session.type]}
+                    </p>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all ${pourcentage === 100 ? 'bg-green-500' : 'bg-primary'}`} style={{ width: `${pourcentage}%` }} />
                         </div>
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                            <div className={`h-full rounded-full transition-all ${s.pourcentage === 100 ? 'bg-green-500' : 'bg-primary'}`} style={{ width: `${s.pourcentage}%` }} />
-                          </div>
-                          <span className="text-xs text-muted-foreground flex-shrink-0">{s.pourcentage}%</span>
-                        </div>
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {s.senclass > 0 && (
-                            <Badge variant="secondary" className="text-xs font-normal">{s.senclass} repris de SenClass</Badge>
-                          )}
-                          {s.restants > 0
-                            ? <Badge variant="outline" className="text-xs font-normal border-primary/40 text-primary">{s.restants} à saisir</Badge>
-                            : !rien && <Badge className="text-xs font-normal bg-green-500 hover:bg-green-500">Complet</Badge>}
-                          {rien && <Badge className="text-xs font-normal bg-green-500 hover:bg-green-500">Tout est dans SenClass</Badge>}
-                        </div>
+                        <span className="text-xs text-muted-foreground flex-shrink-0">{pourcentage}%</span>
                       </div>
-                    </CardContent>
-                  </Card>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {toutSenclass
+                          ? <Badge className="text-xs font-normal bg-green-500 hover:bg-green-500">Tout est dans SenClass</Badge>
+                          : parNiveau.map(({ n, s }) => (
+                            <Badge key={n} variant={s.restants ? 'outline' : 'secondary'}
+                              className={`text-xs font-normal ${s.restants ? 'border-primary/40 text-primary' : ''}`}>
+                              {n} : {s.restants ? `${s.restants} à saisir` : 'complet'}
+                            </Badge>
+                          ))}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

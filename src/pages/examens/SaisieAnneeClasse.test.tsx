@@ -44,9 +44,12 @@ vi.mock('@/components/examens/infosCandidat', async (orig) => ({
 
 import SaisieAnneeClasse from './SaisieAnneeClasse';
 
-const afficher = () => render(
-  <MemoryRouter initialEntries={['/examens/s/dossiers/c1/2nde']}>
-    <Routes><Route path="/examens/:sessionId/dossiers/:classId/:niveau" element={<SaisieAnneeClasse />} /></Routes>
+const afficher = (adresse = '/examens/s/dossiers/c1/2nde') => render(
+  <MemoryRouter initialEntries={[adresse]}>
+    <Routes>
+      <Route path="/examens/:sessionId/dossiers/:classId" element={<SaisieAnneeClasse />} />
+      <Route path="/examens/:sessionId/dossiers/:classId/:niveau" element={<SaisieAnneeClasse />} />
+    </Routes>
   </MemoryRouter>,
 );
 
@@ -83,5 +86,29 @@ describe('Saisie des notes d\'une année passée', () => {
     const [s1] = screen.getAllByPlaceholderText('-').filter(e => (e as HTMLInputElement).step === '0.25');
     fireEvent.change(s1, { target: { value: '25' } });
     expect((s1 as HTMLInputElement).value).toBe('');
+  });
+
+  it('le rang de chaque semestre se saisit à côté de la note (élève venu d\'une autre école)', async () => {
+    vi.useFakeTimers();
+    infos = new Map([['b', eleve('b', 'FALL')]]);
+    afficher();
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Élève', 'Semestre 1', 'Rang', 'Semestre 2', 'Rang', 'Moyenne']);
+    fireEvent.change(screen.getByLabelText('Note Semestre 1'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Rang Semestre 1'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('Rang Semestre 2'), { target: { value: 'x' } });
+    expect((screen.getByLabelText('Rang Semestre 2') as HTMLInputElement).value).toBe('');
+    await act(async () => { vi.advanceTimersByTime(900); });
+    vi.useRealTimers();
+    await waitFor(() => expect(enregistrerAnnees).toHaveBeenCalledTimes(1));
+    const maths = enregistrerAnnees.mock.calls[0][0][0].annee.matieres.find((m: { matiere: string }) => m.matiere === 'Maths');
+    expect(maths.notes[0]).toEqual({ note: 12, rang: 7 });
+  });
+
+  it('ouverte depuis la carte de la classe : elle va droit à la première classe passée qui reste à saisir', () => {
+    // 2nde vécue dans SenClass pour tout le monde : on arrive sur la 1ère.
+    infos = new Map([['a', { ...eleve('a', 'DIOP', deSenclass), lignes: [{ niveau: '2nde', annee: deSenclass, etat: 'notes' }, { niveau: '1ère', etat: 'manquante' }] }]]);
+    afficher('/examens/s/dossiers/c1');
+    expect(screen.getByRole('combobox', { name: 'Classe' })).toHaveTextContent('Classe de 1ère');
+    expect(screen.getByText('DIOP')).toBeInTheDocument();
   });
 });

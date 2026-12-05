@@ -209,6 +209,7 @@ const App = () => (
                     <Route path="/documents" element={<ModeRoute mode="classique"><RequirePermission permission="students"><DocumentsEcole /></RequirePermission></ModeRoute>} />
                     <Route path="/examens" element={<ModeRoute mode="classique"><RequirePermission permission="examens"><ExamensNationaux /></RequirePermission></ModeRoute>} />
                     <Route path="/examens/:sessionId" element={<ModeRoute mode="classique"><RequirePermission permission="examens"><SessionExamen /></RequirePermission></ModeRoute>} />
+                    <Route path="/examens/:sessionId/dossiers/:classId" element={<ModeRoute mode="classique"><RequirePermission permission="examens"><SaisieAnneeClasse /></RequirePermission></ModeRoute>} />
                     <Route path="/examens/:sessionId/dossiers/:classId/:niveau" element={<ModeRoute mode="classique"><RequirePermission permission="examens"><SaisieAnneeClasse /></RequirePermission></ModeRoute>} />
                     <Route path="/formation/formations" element={
                       <ModeRoute mode="formation_pro"><RequirePermission permission="grades"><Formations /></RequirePermission></ModeRoute>
