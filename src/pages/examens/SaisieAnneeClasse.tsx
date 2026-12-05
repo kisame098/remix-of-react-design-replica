@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlertCircle, ArrowLeft, ArrowUpDown, Check, CheckCircle2, ChevronRight, ClipboardList, FileText, Loader2, Plus,
+  AlertCircle, ArrowLeft, ArrowRight, ArrowUpDown, Check, CheckCircle2, ChevronRight, ClipboardList, FileText, Loader2, Plus,
   Search, Trophy, Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
-import { useSessionExamen } from '@/hooks/useExamensNationaux';
+import { useSessionExamen, type SessionExamen } from '@/hooks/useExamensNationaux';
+import { urlSaisieAnnee } from '@/components/examens/DossiersScolaires';
 import { accesExamensNationaux } from '@/lib/modeGestion';
 import { cycleDuNiveau, lireConfigScolarite } from '@/lib/configScolarite';
 import { ADMIS, REDOUBLE } from '@/lib/decisionPassage';
@@ -15,8 +16,8 @@ import {
   type AnneeCursus,
 } from '@/lib/examens';
 import { programmeProbable, programmesDuNiveau } from '@/lib/examensProgramme';
-import { aSaisirIci, anneeASaisir, matiereComplete, situationAnnee } from '@/lib/examensSaisie';
-import { nomComplet, useInfosCandidats, type InfosCandidat } from '@/components/examens/infosCandidat';
+import { aSaisirIci, anneeASaisir, matiereComplete, niveauxASaisir, situationAnnee } from '@/lib/examensSaisie';
+import { nomComplet, useInfosCandidats, type DonneesSession, type InfosCandidat } from '@/components/examens/infosCandidat';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,6 +51,8 @@ const sansAccents = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').to
 const valeur = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n));
 const couleur = (n: number | null) => (n === null ? '' : n >= 10 ? 'text-green-600' : 'text-red-500');
 const noteValide = (v: string) => v === '' || (!Number.isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 20);
+const rangValide = (v: string) => v === '' || /^[1-9]\d{0,3}$/.test(v);
+const entier = (v: string) => (/^[1-9]\d*$/.test(v.trim()) ? Number(v) : null);
 
 /** L'année d'un élève avec ce qu'on a tapé par-dessus. */
 const appliquer = (base: AnneeCursus, s: Record<string, string>, coefficients: Map<string, number | null>, seuil: number, effectif: number | null): AnneeCursus => {
@@ -57,14 +60,15 @@ const appliquer = (base: AnneeCursus, s: Record<string, string>, coefficients: M
   for (const [cle, v] of Object.entries(s)) {
     const [type, x, y] = cle.split('|');
     const num = v.trim() === '' ? null : Number(v);
-    if (type === 'n') {
+    if (type === 'n' || type === 'r') {
       let m = a.matieres.find(z => z.matiere === x);
       if (!m) {
         m = { matiere: x, coefficient: coefficients.get(x) ?? null, notes: Array.from({ length: a.nbPeriodes }, () => ({ note: null, rang: null })) };
         a.matieres.push(m);
       }
-      m.notes[Number(y)] = { ...m.notes[Number(y)], note: num };
+      m.notes[Number(y)] = type === 'n' ? { ...m.notes[Number(y)], note: num } : { ...m.notes[Number(y)], rang: entier(v) };
     } else if (type === 'moy') a.periodes[Number(x)] = { ...a.periodes[Number(x)], moyenne: num };
+    else if (type === 'pr') a.periodes[Number(x)] = { ...a.periodes[Number(x)], rang: entier(v) };
     else if (type === 'ann') a.moyenneAnnuelle = num;
     else if (type === 'rang') a.rangAnnuel = num && Number.isInteger(num) && num > 0 ? num : null;
     else if (type === 'etab') a.etablissement = v.trim() || undefined;
@@ -80,14 +84,40 @@ const appliquer = (base: AnneeCursus, s: Record<string, string>, coefficients: M
 };
 
 const SaisieAnneeClasse = () => {
-  const { sessionId, classId, niveau: niveauUrl } = useParams();
-  const niveau = decodeURIComponent(niveauUrl ?? '');
+  const { sessionId, classId = '', niveau: niveauUrl } = useParams();
   const navigate = useNavigate();
   const { school } = useAuth();
-  const ecole = useSchool();
   const donnees = useSessionExamen(sessionId);
   const { session, candidats, cursus, loading, cursusLoading } = donnees;
   const infos = useInfosCandidats(session, candidats, cursus);
+
+  if (!accesExamensNationaux(school)) return <Navigate to="/examens" replace />;
+  if (loading) {
+    return <div className="flex items-center justify-center py-24 text-muted-foreground gap-2"><Loader2 className="h-5 w-5 animate-spin" />Chargement…</div>;
+  }
+  if (!session) return <Navigate to="/examens" replace />;
+
+  // La classe passée ouverte : celle de l'adresse, sinon la première qui a quelque chose à saisir.
+  const niveaux = niveauxASaisir(session.type);
+  const eleves = [...infos.values()].filter(i => i.classId === classId);
+  const niveau = niveauUrl
+    ? decodeURIComponent(niveauUrl)
+    : niveaux.find(n => eleves.some(e => situationAnnee(e.lignes.find(l => l.niveau === n)) === 'a_saisir')) ?? niveaux[0];
+  return (
+    <SaisieNiveau key={niveau} session={session} donnees={donnees} infos={infos} cursusLoading={cursusLoading}
+      classId={classId} niveau={niveau} niveaux={niveaux}
+      choisirNiveau={n => navigate(urlSaisieAnnee(session.id, classId, n), { replace: true })} />
+  );
+};
+
+/** La saisie d'UNE classe passée (2nde, 1ère…) : remontée à chaque changement, rien ne se mélange. */
+const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau, niveaux, choisirNiveau }: {
+  session: SessionExamen; donnees: DonneesSession; infos: Map<string, InfosCandidat>; cursusLoading: boolean;
+  classId: string; niveau: string; niveaux: string[]; choisirNiveau: (n: string) => void;
+}) => {
+  const navigate = useNavigate();
+  const { school } = useAuth();
+  const ecole = useSchool();
   const config = lireConfigScolarite(school?.settings);
   const cycle = cycleDuNiveau(niveau);
   const nbPeriodes = cycle ? config[cycle].periodes : 2;
@@ -112,7 +142,7 @@ const SaisieAnneeClasse = () => {
   const pret = useRef('');
   useEffect(() => {
     const cle = `${classId}|${niveau}|${programme?.cle ?? ''}`;
-    if (cursusLoading || !session || pret.current === cle) return;
+    if (cursusLoading || pret.current === cle) return;
     pret.current = cle;
     const b: Record<string, AnneeCursus> = {};
     for (const i of aSaisir) {
@@ -160,10 +190,12 @@ const SaisieAnneeClasse = () => {
     ids.forEach(id => sales.current.add(id));
     setEtat('saving');
     if (minuteur.current) clearTimeout(minuteur.current);
-    minuteur.current = setTimeout(() => void enregistrer(), 800);
+    minuteur.current = setTimeout(() => { minuteur.current = null; void enregistrerRef.current(); }, 800);
   };
-  // En quittant la page : ce qui attend part tout de suite.
-  useEffect(() => () => { if (minuteur.current) { clearTimeout(minuteur.current); void enregistrer(); } }, [enregistrer]);
+  // En quittant la page (ou en changeant de classe) : ce qui attend part tout de suite.
+  const enregistrerRef = useRef(enregistrer);
+  enregistrerRef.current = enregistrer;
+  useEffect(() => () => { if (minuteur.current) { clearTimeout(minuteur.current); void enregistrerRef.current(); } }, []);
 
   const changer = (i: InfosCandidat, cle: string, v: string, estNote = true) => {
     if (estNote && !noteValide(v)) return;
@@ -171,6 +203,7 @@ const SaisieAnneeClasse = () => {
     setSaisies(prev => ({ ...prev, [id]: { ...prev[id], [cle]: v } }));
     planifier([id]);
   };
+  const changerRang = (i: InfosCandidat, cle: string, v: string) => { if (rangValide(v.trim())) changer(i, cle, v.trim(), false); };
   const lu = (i: InfosCandidat, cle: string, defaut: string) => saisies[i.candidat.studentProfileId]?.[cle] ?? defaut;
 
   // ─── Vue, recherche, tri ──────────────────────────────────────────────────
@@ -217,18 +250,14 @@ const SaisieAnneeClasse = () => {
     });
     setSaisies(prev => {
       const n = { ...prev };
-      ids.forEach(id => { if (n[id]) { n[id] = { ...n[id] }; delete n[id].rang; } });
+      ids.forEach(id => { if (n[id]) { n[id] = { ...n[id] }; for (const k of Object.keys(n[id])) if (k === 'rang' || k.startsWith('r|') || k.startsWith('pr|')) delete n[id][k]; } });
       return n;
     });
     planifier(ids);
     toast({ title: 'Rangs calculés', description: `Parmi ${ids.length} élèves de l'école.` });
   };
 
-  if (!accesExamensNationaux(school)) return <Navigate to="/examens" replace />;
-  if (loading) {
-    return <div className="flex items-center justify-center py-24 text-muted-foreground gap-2"><Loader2 className="h-5 w-5 animate-spin" />Chargement…</div>;
-  }
-  if (!session) return <Navigate to="/examens" replace />;
+  const suivant = niveaux[niveaux.indexOf(niveau) + 1];
   const retour = () => navigate(`/examens/${session.id}?rubrique=dossiers`);
 
   const entree = (actif: boolean) =>
@@ -279,7 +308,7 @@ const SaisieAnneeClasse = () => {
                 <ChevronRight className="h-3.5 w-3.5" />
                 <button onClick={retour} className="hover:text-foreground transition-colors">{session.nom}</button>
                 <ChevronRight className="h-3.5 w-3.5" />
-                <span className="font-medium text-foreground truncate">{nomClasse} · {niveau}</span>
+                <span className="font-medium text-foreground truncate">{nomClasse}</span>
               </div>
               <h1 className="text-2xl font-bold text-foreground">{vueActive === BILAN ? "Bilan de l'année" : vueActive}</h1>
             </div>
@@ -289,6 +318,10 @@ const SaisieAnneeClasse = () => {
                 {etat === 'saved' && <span className="flex items-center gap-1 justify-end text-green-600"><Check className="h-3.5 w-3.5" />Enregistré</span>}
                 {etat === 'error' && <span className="flex items-center gap-1 justify-end text-destructive"><AlertCircle className="h-3.5 w-3.5" />Erreur</span>}
               </span>
+              <Select value={niveau} onValueChange={choisirNiveau}>
+                <SelectTrigger className="w-40 h-9 text-sm" aria-label="Classe"><SelectValue /></SelectTrigger>
+                <SelectContent>{niveaux.map(n => <SelectItem key={n} value={n}>Classe de {n}</SelectItem>)}</SelectContent>
+              </Select>
               {programmes.length > 1 && (
                 <Select value={programme?.cle ?? ''} onValueChange={setProgrammeCle}>
                   <SelectTrigger className="w-44 h-9 text-sm"><SelectValue placeholder="Programme" /></SelectTrigger>
@@ -316,7 +349,9 @@ const SaisieAnneeClasse = () => {
                 <CheckCircle2 className="h-12 w-12 text-green-500/60 mb-3" />
                 <p className="font-medium">Rien à saisir</p>
                 <p className="text-sm text-muted-foreground mt-1">Tous les élèves de {nomClasse} ont fait leur {niveau} dans SenClass.</p>
-                <Button variant="link" onClick={retour}>Retour aux dossiers scolaires</Button>
+                {suivant
+                  ? <Button className="mt-4 gap-1.5" onClick={() => choisirNiveau(suivant)}>Passer à la classe de {suivant}<ArrowRight className="h-4 w-4" /></Button>
+                  : <Button variant="link" onClick={retour}>Retour aux dossiers scolaires</Button>}
               </CardContent>
             </Card>
           ) : (
@@ -368,19 +403,20 @@ const SaisieAnneeClasse = () => {
                       <TableRow>
                         <TableHead className="min-w-[160px]">Élève</TableHead>
                         {vueActive === BILAN && <TableHead className="min-w-[170px]">Établissement d'origine</TableHead>}
-                        {Array.from({ length: nbPeriodes }, (_, p) => (
-                          <TableHead key={p} className="min-w-[100px] text-center">
+                        {Array.from({ length: nbPeriodes }, (_, p) => [
+                          <TableHead key={`n${p}`} className="min-w-[96px] text-center">
                             {vueActive === BILAN ? `Moy. ${libellePeriode({ nbPeriodes }, p)}` : libellePeriode({ nbPeriodes }, p)}
-                          </TableHead>
-                        ))}
+                          </TableHead>,
+                          <TableHead key={`r${p}`} className="min-w-[72px] text-center text-muted-foreground">Rang</TableHead>,
+                        ])}
                         <TableHead className="min-w-[90px] text-center bg-muted/50">{vueActive === BILAN ? 'Moy. annuelle' : 'Moyenne'}</TableHead>
-                        {vueActive === BILAN && <TableHead className="min-w-[80px] text-center">Rang</TableHead>}
+                        {vueActive === BILAN && <TableHead className="min-w-[80px] text-center">Rang annuel</TableHead>}
                         {vueActive === BILAN && <TableHead className="min-w-[190px]">Décision</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {lignes.length === 0 ? (
-                        <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground text-sm">Aucun élève trouvé pour « {recherche} »</TableCell></TableRow>
+                        <TableRow><TableCell colSpan={20} className="text-center py-8 text-muted-foreground text-sm">Aucun élève trouvé pour « {recherche} »</TableCell></TableRow>
                       ) : lignes.map(({ i, a }) => {
                         if (!a) return null;
                         const b = bases[i.candidat.studentProfileId];
@@ -405,14 +441,19 @@ const SaisieAnneeClasse = () => {
                                   <Input className="h-8 text-sm" placeholder="Notre école" value={lu(i, 'etab', b?.etablissement ?? '')}
                                     onChange={e => changer(i, 'etab', e.target.value, false)} />
                                 </TableCell>
-                                {Array.from({ length: nbPeriodes }, (_, p) => (
-                                  <TableCell key={p}>
+                                {Array.from({ length: nbPeriodes }, (_, p) => [
+                                  <TableCell key={`n${p}`}>
                                     <Input type="number" min="0" max="20" step="0.01" className="w-20 text-center mx-auto h-8"
                                       value={lu(i, `moy|${p}`, valeur(b?.periodes[p]?.moyenne))}
                                       placeholder={d.periodes[p] !== null ? formatNote(d.periodes[p]) : '-'}
                                       onChange={e => changer(i, `moy|${p}`, e.target.value)} />
-                                  </TableCell>
-                                ))}
+                                  </TableCell>,
+                                  <TableCell key={`r${p}`}>
+                                    <Input inputMode="numeric" className="w-14 text-center mx-auto h-8" aria-label={`Rang ${libellePeriode({ nbPeriodes }, p)}`}
+                                      value={lu(i, `pr|${p}`, valeur(b?.periodes[p]?.rang))} placeholder="-"
+                                      onChange={e => changerRang(i, `pr|${p}`, e.target.value)} />
+                                  </TableCell>,
+                                ])}
                                 <TableCell className="bg-muted/50">
                                   <Input type="number" min="0" max="20" step="0.01" className={`w-20 text-center mx-auto h-8 font-semibold ${couleur(d.annuelle)}`}
                                     value={lu(i, 'ann', valeur(b?.moyenneAnnuelle))}
@@ -420,9 +461,9 @@ const SaisieAnneeClasse = () => {
                                     onChange={e => changer(i, 'ann', e.target.value)} />
                                 </TableCell>
                                 <TableCell>
-                                  <Input type="number" min="1" step="1" className="w-16 text-center mx-auto h-8"
+                                  <Input inputMode="numeric" className="w-14 text-center mx-auto h-8" aria-label="Rang annuel"
                                     value={lu(i, 'rang', valeur(b?.rangAnnuel))} placeholder="-"
-                                    onChange={e => changer(i, 'rang', e.target.value, false)} />
+                                    onChange={e => changerRang(i, 'rang', e.target.value)} />
                                 </TableCell>
                                 <TableCell>
                                   <Select value={lu(i, 'dec', '') || '__auto__'} onValueChange={v => changer(i, 'dec', v === '__auto__' ? '' : v, false)}>
@@ -437,14 +478,23 @@ const SaisieAnneeClasse = () => {
                               </>
                             ) : (
                               <>
-                                {Array.from({ length: nbPeriodes }, (_, p) => (
-                                  <TableCell key={p}>
-                                    <Input type="number" min="0" max="20" step="0.25" className="w-20 text-center mx-auto h-8"
-                                      value={lu(i, `n|${vueActive}|${p}`, valeur(b?.matieres.find(m => m.matiere === vueActive)?.notes[p]?.note))}
-                                      placeholder="-"
-                                      onChange={e => changer(i, `n|${vueActive}|${p}`, e.target.value)} />
-                                  </TableCell>
-                                ))}
+                                {Array.from({ length: nbPeriodes }, (_, p) => {
+                                  const n = b?.matieres.find(m => m.matiere === vueActive)?.notes[p];
+                                  return [
+                                    <TableCell key={`n${p}`}>
+                                      <Input type="number" min="0" max="20" step="0.25" className="w-20 text-center mx-auto h-8"
+                                        aria-label={`Note ${libellePeriode({ nbPeriodes }, p)}`}
+                                        value={lu(i, `n|${vueActive}|${p}`, valeur(n?.note))} placeholder="-"
+                                        onChange={e => changer(i, `n|${vueActive}|${p}`, e.target.value)} />
+                                    </TableCell>,
+                                    <TableCell key={`r${p}`}>
+                                      <Input inputMode="numeric" className="w-14 text-center mx-auto h-8"
+                                        aria-label={`Rang ${libellePeriode({ nbPeriodes }, p)}`}
+                                        value={lu(i, `r|${vueActive}|${p}`, valeur(n?.rang))} placeholder="-"
+                                        onChange={e => changerRang(i, `r|${vueActive}|${p}`, e.target.value)} />
+                                    </TableCell>,
+                                  ];
+                                })}
                                 <TableCell className={`text-center font-semibold bg-muted/50 ${couleur(moy)}`}>{moy !== null ? formatNote(moy) : '-'}</TableCell>
                               </>
                             )}
@@ -462,6 +512,13 @@ const SaisieAnneeClasse = () => {
                 )}
               </CardContent>
             </Card>
+          )}
+          {aSaisir.length > 0 && suivant && (
+            <div className="flex justify-end">
+              <Button variant="outline" className="gap-1.5" onClick={() => choisirNiveau(suivant)}>
+                Classe suivante : {suivant}<ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
           )}
           {aSaisir.length > 0 && (
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
