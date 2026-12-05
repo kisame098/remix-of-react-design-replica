@@ -8,6 +8,8 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 // ════════════════════════════════════════════════════════════════════════════
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ school: { id: 'ecole' } }) }));
+vi.mock('@/hooks/useExamensNationaux', () => ({ chargerResultatsPasses: vi.fn().mockResolvedValue([]) }));
 
 const periode = { id: 's1', name: 'Semestre 1', type: 'semester', academicYearLabel: '2026-2027', ordering: 1, startDate: '2026-10-01', createdAt: new Date() };
 const eleves = Array.from({ length: 8 }, (_, i) => ({ id: `ins${i}`, classId: 'tle', firstName: 'Awa', lastName: `NOM${i}` }));

@@ -6,6 +6,7 @@ import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { chargerCursus } from '@/lib/chargementCursus';
 import { nomDuCompte } from '@/lib/nomCompte';
 import { lirePiecesCandidat, type PieceCandidat } from '@/lib/examensPieces';
+import { lireResultat, type ResultatCandidat } from '@/lib/examensResultats';
 import {
   lireReglagesSession, ligneDepuisAnnee,
   type AnneeCursus, type ReglagesSession, type TypeExamen,
@@ -47,6 +48,8 @@ export interface Candidat {
   figePar?: string;
   /** Pièces à fournir : ce que le candidat a remis (src/lib/examensPieces.ts). */
   pieces: PieceCandidat[];
+  /** Résultat officiel, une fois saisi (src/lib/examensResultats.ts). */
+  resultat?: ResultatCandidat;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,7 +67,38 @@ const mapCandidat = (r: any): Candidat => ({
   figeLe: r.fige_le ?? undefined, figePar: r.fige_par ?? undefined,
   // Colonne de l'étape 2 (examens_pieces.sql) : absente tant que le SQL n'est pas passé.
   pieces: lirePiecesCandidat(r.pieces),
+  // Colonne de l'étape 4 (examens_resultats.sql).
+  resultat: lireResultat(r.resultat),
 });
+
+const messageColonne = (e: unknown, colonne: string, fichier: string): string => {
+  const m = (e as { message?: string } | null)?.message ?? '';
+  return new RegExp(colonne).test(m) && /column|schema cache/.test(m)
+    ? `Cette partie n'est pas encore installée sur la base de données (docs/sql/${fichier}).`
+    : messageErreurExamens(e);
+};
+
+/**
+ * Les résultats officiels des AUTRES sessions de l'école pour ce type
+ * d'examen, avec la prévision faite à la saisie : de quoi ajuster les
+ * prévisions (couche 4) et suivre l'évolution d'une année à l'autre.
+ */
+export const chargerResultatsPasses = async (schoolId: string, type: TypeExamen, sauf: string): Promise<{ session: SessionExamen; resultats: ResultatCandidat[] }[]> => {
+  const { data: sessions, error } = await sb.from('exam_sessions').select('*').eq('school_id', schoolId).eq('type', type).neq('id', sauf);
+  if (error) throw new Error(messageErreurExamens(error));
+  if (!sessions?.length) return [];
+  const { data, error: e2 } = await sb.from('exam_candidats').select('session_id, resultat')
+    .in('session_id', sessions.map((x: { id: string }) => x.id)).not('resultat', 'is', null);
+  // Colonne absente (SQL de l'étape 4 non passé) : rien à apprendre, sans bloquer l'écran.
+  if (e2) return [];
+  return sessions.map(mapSession)
+    .map((session: SessionExamen) => ({
+      session,
+      resultats: (data ?? []).filter((r: { session_id: string }) => r.session_id === session.id).map((r: { resultat: unknown }) => lireResultat(r.resultat)).filter(Boolean) as ResultatCandidat[],
+    }))
+    .filter((x: { resultats: ResultatCandidat[] }) => x.resultats.length > 0)
+    .sort((a: { session: SessionExamen }, b: { session: SessionExamen }) => a.session.anneeScolaire.localeCompare(b.session.anneeScolaire));
+};
 
 /** Le message à montrer quand les tables n'existent pas encore (SQL non appliqué). */
 export const messageErreurExamens = (e: unknown): string => {
@@ -273,6 +307,30 @@ export function useSessionExamen(sessionId: string | undefined) {
     }
   }, [chargerCandidats]);
 
+  /** Enregistre les résultats officiels de plusieurs candidats (saisie ou liste collée). */
+  const modifierResultats = useCallback(async (lignes: { candidatId: string; resultat: ResultatCandidat | null }[]) => {
+    if (lignes.length === 0) return;
+    const maintenant = new Date().toISOString();
+    const qui = nomDuCompte(profile, user) ?? undefined;
+    const complets = lignes.map(l => ({ ...l, resultat: l.resultat ? { ...l.resultat, saisiLe: maintenant, saisiPar: qui } : null }));
+    const m = new Map(complets.map(l => [l.candidatId, l.resultat ?? undefined]));
+    setCandidats(prev => prev.map(c => (m.has(c.id) ? { ...c, resultat: m.get(c.id) } : c)));
+    for (let i = 0; i < complets.length; i += 20) {
+      const r = await Promise.all(complets.slice(i, i + 20).map(l =>
+        sb.from('exam_candidats').update({ resultat: l.resultat, updated_at: maintenant }).eq('id', l.candidatId)));
+      const e = r.find((x: { error: unknown }) => x.error)?.error;
+      if (e) { await chargerCandidats(); throw new Error(messageColonne(e, 'resultat', 'examens_resultats.sql')); }
+    }
+  }, [chargerCandidats, profile, user]);
+
+  /** Verrouille la session (résultats saisis) ou la rouvre. */
+  const verrouiller = useCallback(async (verrouillee: boolean) => {
+    if (!sessionId) return;
+    const { error } = await sb.from('exam_sessions').update({ verrouillee, updated_at: new Date().toISOString() }).eq('id', sessionId);
+    if (error) throw new Error(messageErreurExamens(error));
+    setSession(prev => prev ? { ...prev, verrouillee } : prev);
+  }, [sessionId]);
+
   /** Dépose le fichier d'une pièce (scan, photo) ; rend son chemin. */
   const deposerFichierPiece = useCallback(async (studentProfileId: string, pieceId: string, fichier: File): Promise<string> =>
     deposerDocument(studentProfileId, `pieces/${pieceId}`, fichier), [deposerDocument]);
@@ -293,7 +351,7 @@ export function useSessionExamen(sessionId: string | undefined) {
     session, candidats, cursus, loading, cursusLoading, erreur,
     rechargerEleve, ajouterCandidats, retirerCandidat, modifierReglages,
     enregistrerAnnee, enregistrerAnnees, supprimerAnnee, deposerDocument, figerDossier,
-    modifierPieces, deposerFichierPiece,
+    modifierPieces, deposerFichierPiece, modifierResultats, verrouiller,
   };
 }
 
