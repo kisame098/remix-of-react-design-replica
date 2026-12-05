@@ -1,5 +1,6 @@
 import type { StudentRanking } from '@/hooks/useClassRanking';
 import { ADMIS, REDOUBLE } from '@/lib/decisionPassage';
+import { lirePiecesExigees, type PieceExigee } from '@/lib/examensPieces';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EXAMENS NATIONAUX (Bac, BFEM) — mode classique
@@ -491,12 +492,15 @@ export const formatNote = (n: number | null | undefined): string =>
 export interface ReglagesSession {
   /** Examens internes (grade_periods de type « exam ») comptés comme examen blanc. */
   examensBlancs: string[];
+  /** Pièces à fournir, fixées par l'école (src/lib/examensPieces.ts). */
+  pieces: PieceExigee[];
 }
 
 export const lireReglagesSession = (v: unknown): ReglagesSession => {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   return {
     examensBlancs: Array.isArray(o.examensBlancs) ? o.examensBlancs.filter((x): x is string => typeof x === 'string') : [],
+    pieces: lirePiecesExigees(o.pieces),
   };
 };
 

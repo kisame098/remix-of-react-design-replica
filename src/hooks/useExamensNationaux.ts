@@ -5,6 +5,7 @@ import { useSchool } from '@/contexts/SchoolContext';
 import { useSchoolYear } from '@/contexts/SchoolYearContext';
 import { chargerCursus } from '@/lib/chargementCursus';
 import { nomDuCompte } from '@/lib/nomCompte';
+import { lirePiecesCandidat, type PieceCandidat } from '@/lib/examensPieces';
 import {
   lireReglagesSession, ligneDepuisAnnee,
   type AnneeCursus, type ReglagesSession, type TypeExamen,
@@ -44,6 +45,8 @@ export interface Candidat {
   dossierFige?: DossierFige;
   figeLe?: string;
   figePar?: string;
+  /** Pièces à fournir : ce que le candidat a remis (src/lib/examensPieces.ts). */
+  pieces: PieceCandidat[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,6 +62,8 @@ const mapCandidat = (r: any): Candidat => ({
   numeroTable: r.numero_table ?? undefined, centre: r.centre ?? undefined,
   dossierFige: r.dossier_fige && Array.isArray(r.dossier_fige.annees) ? r.dossier_fige as DossierFige : undefined,
   figeLe: r.fige_le ?? undefined, figePar: r.fige_par ?? undefined,
+  // Colonne de l'étape 2 (examens_pieces.sql) : absente tant que le SQL n'est pas passé.
+  pieces: lirePiecesCandidat(r.pieces),
 });
 
 /** Le message à montrer quand les tables n'existent pas encore (SQL non appliqué). */
@@ -246,6 +251,32 @@ export function useSessionExamen(sessionId: string | undefined) {
     return chemin;
   }, [school?.id]);
 
+  /** Enregistre les pièces de plusieurs candidats (un clic, ou la saisie en masse). */
+  const modifierPieces = useCallback(async (lignes: { candidatId: string; pieces: PieceCandidat[] }[]) => {
+    if (lignes.length === 0) return;
+    const maintenant = new Date().toISOString();
+    // Affiché tout de suite ; relu depuis la base si elle refuse.
+    const m = new Map(lignes.map(l => [l.candidatId, l.pieces]));
+    setCandidats(prev => prev.map(c => (m.has(c.id) ? { ...c, pieces: m.get(c.id)! } : c)));
+    for (let i = 0; i < lignes.length; i += 20) {
+      const lot = lignes.slice(i, i + 20);
+      const r = await Promise.all(lot.map(l =>
+        sb.from('exam_candidats').update({ pieces: l.pieces, updated_at: maintenant }).eq('id', l.candidatId)));
+      const e = r.find((x: { error: unknown }) => x.error)?.error;
+      if (e) {
+        await chargerCandidats();
+        const message = (e as { message?: string }).message ?? '';
+        throw new Error(/pieces/.test(message) && /column|schema cache/.test(message)
+          ? "Les pièces ne sont pas encore installées sur la base de données (docs/sql/examens_pieces.sql)."
+          : messageErreurExamens(e));
+      }
+    }
+  }, [chargerCandidats]);
+
+  /** Dépose le fichier d'une pièce (scan, photo) ; rend son chemin. */
+  const deposerFichierPiece = useCallback(async (studentProfileId: string, pieceId: string, fichier: File): Promise<string> =>
+    deposerDocument(studentProfileId, `pieces/${pieceId}`, fichier), [deposerDocument]);
+
   /** Fige le dossier (version déposée) ou le défige. */
   const figerDossier = useCallback(async (candidatId: string, dossier: DossierFige | null) => {
     const maj = dossier
@@ -262,6 +293,7 @@ export function useSessionExamen(sessionId: string | undefined) {
     session, candidats, cursus, loading, cursusLoading, erreur,
     rechargerEleve, ajouterCandidats, retirerCandidat, modifierReglages,
     enregistrerAnnee, enregistrerAnnees, supprimerAnnee, deposerDocument, figerDossier,
+    modifierPieces, deposerFichierPiece,
   };
 }
 
