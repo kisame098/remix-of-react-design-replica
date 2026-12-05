@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ListPlus, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import {
-  depuisBrouillon, moyennesDeduites, decisionProposee, formatNote, redimensionnerPeriodes, versBrouillon,
+  cleMatiere, depuisBrouillon, moyennesDeduites, decisionProposee, formatNote, redimensionnerPeriodes, versBrouillon,
   type AnneeCursus, type BrouillonAnnee,
 } from '@/lib/examens';
 import type { ProgrammeCursus } from '@/lib/examensProgramme';
@@ -25,6 +26,7 @@ import { toast } from '@/hooks/use-toast';
 // ═══════════════════════════════════════════════════════════════════════════
 
 const SANS_DECISION = '__aucune__';
+const AUTRE = '__autre__';
 
 export type EtatEnregistrement = 'idle' | 'saving' | 'saved' | 'error' | 'invalide';
 
@@ -42,8 +44,21 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
   enLigne?: boolean;
   onEtat?: (e: EtatEnregistrement) => void;
 }) => {
-  const [b, setB] = useState<BrouillonAnnee>(() => versBrouillon(annee));
+  const { school } = useAuth();
+  // Départ : l'établissement est notre école (modifiable) ; la classe est
+  // celle du programme de sa série quand on la connaît.
+  const [b, setB] = useState<BrouillonAnnee>(() => {
+    const x = versBrouillon(annee);
+    if (!x.etablissement.trim() && school?.name) x.etablissement = school.name;
+    if (!x.classe.trim()) {
+      const p = programmes.find(q => q.serie && q.serie === x.serie) ?? (programmes.length === 1 ? programmes[0] : undefined);
+      if (p) x.classe = p.libelle;
+    }
+    return x;
+  });
   const [enCours, setEnCours] = useState(false);
+  // Une classe hors de la liste se tape à la main.
+  const [classeLibre, setClasseLibre] = useState(() => !!b.classe.trim() && !programmes.some(p => p.libelle === b.classe));
 
   // ─── Enregistrement automatique (forme intégrée) ──────────────────────────
   const envoye = useRef(JSON.stringify(b));
@@ -91,19 +106,29 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
     else toast({ title: 'Corrigez d\'abord les cases signalées', description: r.erreurs.slice(0, 3).join(' · '), variant: 'destructive' });
   };
 
-  const reprendreProgramme = (cle: string) => {
-    const p = programmes.find(x => x.cle === cle);
+  /**
+   * Choisir la classe : son programme du Cursus donne les disciplines et
+   * leurs coefficients. Une discipline déjà notée est gardée (son coefficient
+   * est mis à jour) ; une ligne vide hors programme disparaît.
+   */
+  const choisirClasse = (cle: string) => {
+    if (cle === AUTRE) { setClasseLibre(true); maj(x => { x.classe = ''; }); return; }
+    const p = programmes.find(q => q.cle === cle);
     if (!p) return;
+    setClasseLibre(false);
     maj(x => {
-      const presentes = new Set(x.matieres.map(m => m.matiere.trim().toLowerCase()));
-      for (const m of p.matieres) {
-        if (presentes.has(m.matiere.toLowerCase())) continue;
-        x.matieres.push({
-          matiere: m.matiere, coefficient: m.coefficient === null ? '' : String(m.coefficient).replace('.', ','),
-          notes: Array.from({ length: x.nbPeriodes }, () => ({ note: '', rang: '' })), appreciation: '', professeur: '',
-        });
-      }
-      if (!x.serie && p.serie) x.serie = p.serie;
+      x.classe = p.libelle;
+      if (p.serie) x.serie = p.serie;
+      const remplie = (m: BrouillonAnnee['matieres'][number]) => m.notes.some(n => n.note.trim() || n.rang.trim()) || !!m.appreciation.trim();
+      const avant = x.matieres;
+      const prises = new Set<number>();
+      const lignes = p.matieres.map(pm => {
+        const k = avant.findIndex((m, i) => !prises.has(i) && cleMatiere(m.matiere) === cleMatiere(pm.matiere));
+        const coefficient = pm.coefficient === null ? '' : String(pm.coefficient).replace('.', ',');
+        if (k >= 0) { prises.add(k); return { ...avant[k], coefficient }; }
+        return { matiere: pm.matiere, coefficient, notes: Array.from({ length: x.nbPeriodes }, () => ({ note: '', rang: '' })), appreciation: '', professeur: '' };
+      });
+      x.matieres = [...lignes, ...avant.filter((m, i) => !prises.has(i) && remplie(m))];
     });
   };
 
@@ -139,11 +164,22 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
           </div>
           <div className="space-y-1.5 md:col-span-2">
             <Label>Établissement</Label>
-            <Input value={b.etablissement} placeholder="Vide = notre école" onChange={e => maj(x => { x.etablissement = e.target.value; })} />
+            <Input value={b.etablissement} placeholder="Nom de l'établissement" onChange={e => maj(x => { x.etablissement = e.target.value; })} />
           </div>
           <div className="space-y-1.5">
             <Label>Classe</Label>
-            <Input value={b.classe} placeholder="2nde L" onChange={e => maj(x => { x.classe = e.target.value; })} />
+            {programmes.length > 0 && (
+              <Select value={classeLibre ? AUTRE : programmes.find(p => p.libelle === b.classe)?.cle ?? ''} onValueChange={choisirClasse}>
+                <SelectTrigger aria-label="Classe"><SelectValue placeholder="Choisir…" /></SelectTrigger>
+                <SelectContent>
+                  {programmes.map(p => <SelectItem key={p.cle} value={p.cle}>{p.libelle}</SelectItem>)}
+                  <SelectItem value={AUTRE}>Autre (à écrire)</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            {(classeLibre || programmes.length === 0) && (
+              <Input value={b.classe} placeholder="Nom de la classe" aria-label="Nom de la classe" onChange={e => maj(x => { x.classe = e.target.value; })} />
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>Effectif</Label>
@@ -162,17 +198,12 @@ export const EditeurAnnee = ({ titre, description, annee, programmes, seuil, onE
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 flex-wrap pt-2">
-          <p className="text-sm font-medium">Disciplines</p>
-          {programmes.length > 0 && (
-            <Select value="" onValueChange={reprendreProgramme}>
-              <SelectTrigger className="w-72 h-8 text-xs"><ListPlus className="h-3.5 w-3.5 mr-1" /><SelectValue placeholder="Ajouter les matières du Cursus…" /></SelectTrigger>
-              <SelectContent>
-                {programmes.map(p => <SelectItem key={p.cle} value={p.cle}>{p.libelle}</SelectItem>)}
-              </SelectContent>
-            </Select>
+        <p className="text-sm font-medium pt-2">
+          Disciplines
+          {!classeLibre && programmes.some(p => p.libelle === b.classe) && (
+            <span className="text-xs font-normal text-muted-foreground"> — celles de la {b.classe} au Cursus, avec leurs coefficients</span>
           )}
-        </div>
+        </p>
 
         <div className="border rounded-lg overflow-x-auto">
           <table className="w-full text-sm">

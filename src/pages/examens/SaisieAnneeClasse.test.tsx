@@ -118,7 +118,7 @@ describe('Saisie d\'une année passée, élève par élève', () => {
   it('ouverte depuis la carte de la classe : elle va droit à la première classe passée qui reste à saisir', () => {
     infos = new Map([['a', eleve('a', 'DIOP', deSenclass, [{ niveau: '2nde', annee: deSenclass, etat: 'notes' }, { niveau: '1ère', etat: 'manquante' }])]]);
     afficher('/examens/s/dossiers/c1');
-    expect(screen.getByRole('combobox', { name: 'Classe' })).toHaveTextContent('Classe de 1ère');
+    expect(screen.getByRole('combobox', { name: 'Année à saisir' })).toHaveTextContent('Classe de 1ère');
     expect(screen.getByRole('button', { name: /^DIOP/ })).toBeInTheDocument();
   });
 });
