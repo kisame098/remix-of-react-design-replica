@@ -1,6 +1,7 @@
 import type { StudentRanking } from '@/hooks/useClassRanking';
 import { ADMIS, REDOUBLE } from '@/lib/decisionPassage';
 import { lirePiecesExigees, type PieceExigee } from '@/lib/examensPieces';
+import { lireReglagesPrevision, type ReglagesPrevision } from '@/lib/examensPrevision';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EXAMENS NATIONAUX (Bac, BFEM) — mode classique
@@ -502,6 +503,8 @@ export interface ReglagesSession {
   examensBlancs: string[];
   /** Pièces à fournir, fixées par l'école (src/lib/examensPieces.ts). */
   pieces: PieceExigee[];
+  /** Seuils et poids de la prévision (src/lib/examensPrevision.ts). */
+  prevision: ReglagesPrevision;
 }
 
 export const lireReglagesSession = (v: unknown): ReglagesSession => {
@@ -509,6 +512,7 @@ export const lireReglagesSession = (v: unknown): ReglagesSession => {
   return {
     examensBlancs: Array.isArray(o.examensBlancs) ? o.examensBlancs.filter((x): x is string => typeof x === 'string') : [],
     pieces: lirePiecesExigees(o.pieces),
+    prevision: lireReglagesPrevision(o.prevision),
   };
 };
 

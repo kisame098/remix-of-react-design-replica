@@ -16,10 +16,11 @@ import { PiecesAFournir } from './PiecesAFournir';
 import type { SessionExamen } from '@/hooks/useExamensNationaux';
 import type { DonneesSession, InfosCandidat } from './infosCandidat';
 import type { PieceCandidat } from '@/lib/examensPieces';
+import { REGLAGES_PREVISION_DEFAUT } from '@/lib/examensPrevision';
 
 const session = (pieces: SessionExamen['reglages']['pieces']): SessionExamen => ({
   id: 's', type: 'bac', anneeScolaire: '2026-2027', nom: 'Bac 2027', verrouillee: false, createdAt: '',
-  reglages: { examensBlancs: [], pieces },
+  reglages: { examensBlancs: [], pieces, prevision: REGLAGES_PREVISION_DEFAUT },
 });
 const photos = { id: 'p', nom: "Photos d'identité", obligatoire: true, fichierAttendu: false };
 
