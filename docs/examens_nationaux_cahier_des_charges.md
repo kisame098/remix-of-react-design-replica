@@ -416,7 +416,6 @@ Ces signaux se retrouvent aussi dans la Vue d'ensemble de la session.
 | `exam_sessions` | école, type (bac/bfem), année, réglages en jsonb (examens blancs ; pièces et poids aux étapes suivantes), verrouillée |
 | `exam_candidats` | session, élève (`student_profile_id`), inscription de l'année, n° de table et centre (facultatifs), dossier figé (jsonb, qui et quand) |
 | `cursus_annees` | élève, année scolaire, niveau, établissement d'origine, classe, série, effectif, nombre de périodes, **disciplines en jsonb** (coef., note et rang par période, appréciation), moyennes et rangs des périodes en jsonb, moyenne et rang annuels, avis, décision, document déposé, « année SenClass corrigée » |
-| `exam_pieces` | (étape 2) candidat, pièce, fournie, conforme, fichier, commentaire, qui et quand |
 
 Choix faits pendant l'étape 1 :
 
@@ -425,6 +424,13 @@ Choix faits pendant l'étape 1 :
 - **Pas de table `exam_correspondances`** : les noms de matières équivalents
   (« Maths » = « Mathématiques ») sont reconnus par une liste intégrée, et
   l'école peut en ajouter dans ses paramètres (`settings.correspondancesMatieres`).
+- **Pas de table `exam_pieces`** (étape 2) : comme les dossiers des
+  Financements, la liste des pièces est dans `exam_sessions.reglages.pieces`
+  et l'état de chaque candidat dans `exam_candidats.pieces` (jsonb,
+  `docs/sql/examens_pieces.sql`). Les fichiers vont dans le bucket « examens ».
+- Les relances aux familles par notification passent à l'étape 4, avec la
+  vue du portail : la notification doit mener à une page qui montre ce qui
+  manque.
 - Les années SenClass ne sont **pas** recopiées : elles sont lues à chaque
   ouverture (bulletins publiés, sinon recalcul). Seules les années saisies,
   corrigées ou déposées ont une ligne dans `cursus_annees`. Le dossier figé au

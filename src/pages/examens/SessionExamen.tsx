@@ -12,6 +12,7 @@ import { ListeCandidats } from '@/components/examens/ListeCandidats';
 import { SaisieParClasse } from '@/components/examens/SaisieParClasse';
 import { DossierCandidat } from '@/components/examens/DossierCandidat';
 import { ConfigurationSession } from '@/components/examens/ConfigurationSession';
+import { PiecesAFournir } from '@/components/examens/PiecesAFournir';
 import type { InfosCandidat } from '@/components/examens/infosCandidat';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -25,7 +26,7 @@ type Rubrique = 'candidats' | 'dossiers' | 'pieces' | 'previsions' | 'resultats'
 const RUBRIQUES: { id: Rubrique; label: string; description: string; icon: React.ElementType; bientot?: boolean }[] = [
   { id: 'candidats', label: 'Candidats', description: 'Liste et dossier de chacun', icon: Users },
   { id: 'dossiers', label: 'Dossiers scolaires', description: 'Saisir les années passées', icon: FolderOpen },
-  { id: 'pieces', label: 'Pièces à fournir', description: 'Suivi des documents', icon: ClipboardCheck, bientot: true },
+  { id: 'pieces', label: 'Pièces à fournir', description: 'Suivi des documents', icon: ClipboardCheck },
   { id: 'previsions', label: 'Prévisions', description: 'Taux de réussite estimé', icon: BarChart3, bientot: true },
   { id: 'resultats', label: 'Résultats', description: 'Résultats officiels', icon: Trophy, bientot: true },
   { id: 'configuration', label: 'Configuration', description: 'Examens blancs', icon: Settings2 },
@@ -143,6 +144,7 @@ const SessionExamen = () => {
           {rubrique === 'dossiers' && (
             <SaisieParClasse session={session} infos={infos} cursusLoading={cursusLoading} donnees={donnees} onOuvrir={id => setDossierOuvert(id)} />
           )}
+          {rubrique === 'pieces' && <PiecesAFournir session={session} infos={infos} donnees={donnees} />}
           {rubrique === 'configuration' && <ConfigurationSession session={session} donnees={donnees} />}
         </div>
       </div>
