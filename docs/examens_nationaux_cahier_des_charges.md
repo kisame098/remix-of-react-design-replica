@@ -148,6 +148,12 @@ un seul sujet** (son dossier scolaire, ses pièces, sa prévision).
 
 ## 3. Dossier scolaire (le livret du cycle)
 
+**Décision (2026-12-05) : le dossier s'arrête à l'année d'avant l'examen**
+(2nde et 1ère pour le Bac ; 6ème, 5ème, 4ème pour le BFEM). Il se dépose
+avant même le premier semestre de la Tle ou de la 3ème : cette année ne
+figure ni à l'écran, ni sur le PDF, ni dans le calcul « dossier complet ».
+Ses notes servent seulement aux prévisions.
+
 ### 3.1 D'où viennent les notes d'une année
 
 Chaque année du cycle d'un candidat a **une source**, affichée sur une pastille :

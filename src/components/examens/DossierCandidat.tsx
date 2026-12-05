@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
 import { lienDocument, type SessionExamen } from '@/hooks/useExamensNationaux';
 import {
-  LIBELLE_SOURCE, NIVEAU_EXAMEN, anneeScolaireDuNiveau, anneeVide, dossierComplet, formatNote,
+  LIBELLE_SOURCE, anneeScolaireDuNiveau, anneeVide, dossierComplet, formatNote,
   libellePeriode, lignesDossier, moyennesDeduites, type AnneeCursus, type LigneDossier, matiereRenseignee,
 } from '@/lib/examens';
 import { programmeProbable, programmesDuNiveau } from '@/lib/examensProgramme';
@@ -173,9 +173,7 @@ export const DossierCandidat = ({ session, infos, annees, donnees, onFermer }: {
                         </>
                       ) : (
                         <p className="text-sm text-muted-foreground">
-                          {l.niveau === NIVEAU_EXAMEN[session.type]
-                            ? 'Rien encore : les notes de cette année apparaissent une fois les bulletins publiés (ou le semestre terminé).'
-                            : 'Aucune note : élève arrivé en cours de cycle, ou année antérieure à SenClass.'}
+                          Aucune note : élève arrivé en cours de cycle, ou année antérieure à SenClass.
                         </p>
                       )}
                     </div>

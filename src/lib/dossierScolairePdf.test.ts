@@ -62,7 +62,17 @@ describe('dossier scolaire PDF', () => {
     const { doc, texte } = await brut(donnees([annee('1ère', '2025-2026', [[13, 15], [9, 12]])]));
     expect(doc.getNumberOfPages()).toBe(2);
     expect(texte).toContain('Non fourni');
-    expect(texte).toContain('2nde, Tle');
+    expect(texte).toContain('Années non fournies : 2nde.');
+  });
+
+  it('l\'année de l\'examen (Tle) n\'apparaît pas : le dossier se dépose avant son premier semestre', async () => {
+    const { doc, texte } = await brut(donnees([
+      annee('2nde', '2024-2025', [[12, 14], [10, 11]]), annee('1ère', '2025-2026', [[13, 15], [9, 12]]),
+      annee('Tle', '2026-2027', [[17, 18], [17, 18]]),
+    ]));
+    expect(doc.getNumberOfPages()).toBe(3);
+    expect(texte).not.toContain('2026-2027');
+    expect(texte).not.toContain('17,50');
   });
 
   it('une année fournie en document a sa page qui renvoie au document joint', async () => {
@@ -73,7 +83,7 @@ describe('dossier scolaire PDF', () => {
   });
 
   it('plusieurs candidats dans un seul PDF', async () => {
-    const d = donnees([annee('Tle', '2026-2027', [[12, 14], [10, 11]])]);
+    const d = donnees([annee('1ère', '2025-2026', [[12, 14], [10, 11]])]);
     d.dossiers.push({ eleve: { nom: 'FALL', prenoms: 'Moussa', matricule: 'ETU-2024-00043' }, annees: [] });
     const { doc, texte } = await brut(d);
     expect(doc.getNumberOfPages()).toBe(3);
