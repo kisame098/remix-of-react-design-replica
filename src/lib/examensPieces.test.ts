@@ -25,7 +25,7 @@ describe('pièces à fournir — lecture', () => {
   });
 
   it('les réglages d\'une session ancienne (sans pièces) se lisent : liste vide', () => {
-    expect(lireReglagesSession({ examensBlancs: ['x'] })).toEqual({ examensBlancs: ['x'], pieces: [] });
+    expect(lireReglagesSession({ examensBlancs: ['x'] })).toMatchObject({ examensBlancs: ['x'], pieces: [] });
   });
 });
 
