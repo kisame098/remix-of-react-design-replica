@@ -46,6 +46,12 @@ describe('dossier scolaire PDF', () => {
     }
   });
 
+  it('le document ne dit pas d\'où viennent les notes (ni ligne « Origine des notes », ni mention en bas de page)', async () => {
+    const { texte } = await brut(donnees([annee('2nde', '2024-2025', [[12, 14], [10, 11]])]));
+    expect(texte).not.toContain('Origine des notes');
+    expect(texte).not.toContain('Notes : ');
+  });
+
   it('les moyennes sont calculées : 2nde, maths 13,00 et moyenne générale du semestre 1 = (12×5 + 10×3) / 8 = 11,25', async () => {
     const { texte } = await brut(donnees([annee('2nde', '2024-2025', [[12, 14], [10, 11]])]));
     expect(texte).toContain('13,00');
