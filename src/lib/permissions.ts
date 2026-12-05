@@ -48,6 +48,22 @@ export const isCashierAccount = (
 
 export const ALL_PERMISSION_KEYS = Object.keys(PERMISSION_LABELS) as PermissionKey[];
 
+/**
+ * « Caisse mobile » ne se combine avec aucun autre accès : un compte caisse
+ * est enfermé dans /caisse, lui cocher aussi « Élèves » ou « Paiements » ne
+ * servirait à rien. Cocher la caisse décoche donc tout le reste ; cocher un
+ * autre accès décoche la caisse. Décocher ne touche qu'à la case concernée.
+ */
+export const basculerPermission = (actuelles: PermissionKey[], cle: PermissionKey): PermissionKey[] => {
+  if (actuelles.includes(cle)) return actuelles.filter(p => p !== cle);
+  if (cle === 'cashier') return ['cashier'];
+  return [...actuelles.filter(p => p !== 'cashier'), cle];
+};
+
+/** Compte d'avant la règle : la caisse ET d'autres accès (il ne voit que la caisse). */
+export const caisseMelangee = (permissions: PermissionKey[]): boolean =>
+  permissions.includes('cashier') && permissions.some(p => p !== 'cashier');
+
 // Route → permission requise. Une route absente de cette table est accessible
 // à tout membre du dashboard (ex: /dashboard).
 export const ROUTE_PERMISSIONS: Record<string, PermissionKey> = {
