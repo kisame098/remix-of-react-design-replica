@@ -169,7 +169,7 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
                 {etat === 'invalide' && <span className="flex items-center gap-1 justify-end text-amber-600"><AlertCircle className="h-3.5 w-3.5" />Case à corriger</span>}
               </span>
               <Select value={niveau} onValueChange={choisirNiveau}>
-                <SelectTrigger className="w-40 h-9 text-sm" aria-label="Classe"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-40 h-9 text-sm" aria-label="Année à saisir"><SelectValue /></SelectTrigger>
                 <SelectContent>{niveaux.map(n => <SelectItem key={n} value={n}>Classe de {n}</SelectItem>)}</SelectContent>
               </Select>
             </div>
