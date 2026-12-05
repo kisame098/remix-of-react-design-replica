@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { ListeCandidats } from '@/components/examens/ListeCandidats';
 import { DossiersScolaires } from '@/components/examens/DossiersScolaires';
 import { PrevisionsSession } from '@/components/examens/PrevisionsSession';
-import { ResultatsSession } from '@/components/examens/ResultatsSession';
+import { BoutonVerrou, ResultatsSession } from '@/components/examens/ResultatsSession';
 import { DossierCandidat } from '@/components/examens/DossierCandidat';
 import { ConfigurationSession } from '@/components/examens/ConfigurationSession';
 import { PiecesAFournir } from '@/components/examens/PiecesAFournir';
@@ -79,6 +79,7 @@ const SessionExamen = () => {
             {LIBELLE_EXAMEN[session.type]} · année scolaire {session.anneeScolaire} · {candidats.length} candidat{candidats.length > 1 ? 's' : ''}
           </p>
         </div>
+        {rubrique === 'resultats' && <BoutonVerrou session={session} donnees={donnees} />}
       </div>
 
       <div className="flex-1 min-h-0 flex">

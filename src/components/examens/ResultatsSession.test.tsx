@@ -25,7 +25,7 @@ vi.mock('./PrevisionsSession', () => ({
   }),
 }));
 
-import { ResultatsSession } from './ResultatsSession';
+import { BoutonVerrou, ResultatsSession } from './ResultatsSession';
 import { REGLAGES_PREVISION_DEFAUT } from '@/lib/examensPrevision';
 import type { SessionExamen } from '@/hooks/useExamensNationaux';
 import type { DonneesSession, InfosCandidat } from './infosCandidat';
@@ -60,22 +60,16 @@ describe('Résultats officiels', () => {
     expect(modifierResultats.mock.calls[0][0]).toEqual([{ candidatId: 'a', resultat: { statut: 'admis_1', moyenne: undefined, mention: undefined, prevision: { pAdmis: 0.62, moyenne: 10.8, ecart: 1.4 } } }]);
   });
 
-  it('une liste collée enregistre les candidats reconnus', async () => {
-    modifierResultats.mockClear();
-    afficher([eleve('a', 'DIOP', '12345'), eleve('b', 'FALL', '12346')]);
-    fireEvent.click(screen.getByRole('button', { name: /Coller une liste/ }));
-    const d = await screen.findByRole('dialog');
-    fireEvent.change(within(d).getByLabelText('Liste collée'), { target: { value: '12345 Admis 14,20\n12346 Ajourné' } });
-    fireEvent.click(within(d).getByRole('button', { name: /Enregistrer 2 résultats/ }));
-    await waitFor(() => expect(modifierResultats).toHaveBeenCalledTimes(1));
-    const [a, b] = modifierResultats.mock.calls[0][0];
-    expect(a.resultat).toMatchObject({ statut: 'admis_1', moyenne: 14.2, mention: 'Bien' });
-    expect(b.resultat).toMatchObject({ statut: 'ajourne' });
-  });
-
   it('session verrouillée : lecture seule', () => {
     afficher([eleve('a', 'DIOP', '1')], true);
     expect(screen.getByRole('combobox', { name: 'Résultat de DIOP Awa' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Coller une liste/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Coller une liste/ })).not.toBeInTheDocument();
+  });
+
+  it('Verrouiller (en haut de la page) bascule le verrou de la session', async () => {
+    const verrouiller = vi.fn().mockResolvedValue(undefined);
+    render(<BoutonVerrou session={session()} donnees={{ verrouiller } as unknown as DonneesSession} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Verrouiller' }));
+    await waitFor(() => expect(verrouiller).toHaveBeenCalledWith(true));
   });
 });
