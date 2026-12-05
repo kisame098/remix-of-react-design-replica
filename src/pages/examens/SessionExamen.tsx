@@ -1,19 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, BarChart3, ClipboardCheck, FileCheck2, FolderOpen, Loader2, Settings2, Trophy, Users } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useSchool } from '@/contexts/SchoolContext';
 import { useSessionExamen } from '@/hooks/useExamensNationaux';
 import { accesExamensNationaux } from '@/lib/modeGestion';
-import { LIBELLE_EXAMEN, lignesDossier } from '@/lib/examens';
+import { LIBELLE_EXAMEN } from '@/lib/examens';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ListeCandidats } from '@/components/examens/ListeCandidats';
-import { SaisieParClasse } from '@/components/examens/SaisieParClasse';
+import { DossiersScolaires } from '@/components/examens/DossiersScolaires';
 import { DossierCandidat } from '@/components/examens/DossierCandidat';
 import { ConfigurationSession } from '@/components/examens/ConfigurationSession';
 import { PiecesAFournir } from '@/components/examens/PiecesAFournir';
-import type { InfosCandidat } from '@/components/examens/infosCandidat';
+import { useInfosCandidats } from '@/components/examens/infosCandidat';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ESPACE D'UNE SESSION D'EXAMEN — colonne de rubriques à gauche, comme
@@ -36,36 +35,12 @@ const SessionExamen = () => {
   const { sessionId } = useParams();
   const navigate = useNavigate();
   const { school } = useAuth();
-  const { studentRecords, students, classes, filieres, getClassFiliereAssignment } = useSchool();
   const donnees = useSessionExamen(sessionId);
   const { session, candidats, cursus, loading, cursusLoading, erreur } = donnees;
-  const [rubrique, setRubrique] = useState<Rubrique>('candidats');
+  const [rubrique, setRubrique] = useState<Rubrique>(() => (new URLSearchParams(window.location.search).get('rubrique') === 'dossiers' ? 'dossiers' : 'candidats'));
   const [dossierOuvert, setDossierOuvert] = useState<string | null>(null);
 
-  // Ce qu'on affiche d'un candidat : son profil, et sa classe de l'année de l'examen.
-  const infos = useMemo(() => {
-    const m = new Map<string, InfosCandidat>();
-    for (const c of candidats) {
-      const profil = studentRecords.find(r => r.id === c.studentProfileId);
-      const eleve = c.studentEnrollmentId ? students.find(s => s.id === c.studentEnrollmentId) : undefined;
-      const classe = eleve?.classId ? classes.find(x => x.id === eleve.classId) : undefined;
-      const affectation = classe && session ? getClassFiliereAssignment(classe.id, session.anneeScolaire) : undefined;
-      m.set(c.id, {
-        candidat: c,
-        nom: (profil?.lastName ?? eleve?.lastName ?? '').toUpperCase(),
-        prenoms: profil?.firstName ?? eleve?.firstName ?? '',
-        matricule: profil?.uniqueId ?? eleve?.studentId ?? '',
-        dateNaissance: profil?.dateOfBirth ?? eleve?.dateOfBirth,
-        lieuNaissance: profil?.placeOfBirth ?? eleve?.placeOfBirth,
-        sexe: profil?.sex ?? eleve?.sex,
-        classId: classe?.id,
-        classe: classe?.name,
-        serie: affectation ? filieres.find(f => f.id === affectation.filiereId)?.name : undefined,
-        lignes: session ? lignesDossier(session.type, cursus.get(c.studentProfileId) ?? []) : [],
-      });
-    }
-    return m;
-  }, [candidats, studentRecords, students, classes, filieres, getClassFiliereAssignment, session, cursus]);
+  const infos = useInfosCandidats(session, candidats, cursus);
 
   if (!accesExamensNationaux(school)) return <Navigate to="/examens" replace />;
 
@@ -142,7 +117,7 @@ const SessionExamen = () => {
             />
           )}
           {rubrique === 'dossiers' && (
-            <SaisieParClasse session={session} infos={infos} cursusLoading={cursusLoading} donnees={donnees} onOuvrir={id => setDossierOuvert(id)} />
+            <DossiersScolaires session={session} infos={infos} cursusLoading={cursusLoading} />
           )}
           {rubrique === 'pieces' && <PiecesAFournir session={session} infos={infos} donnees={donnees} />}
           {rubrique === 'configuration' && <ConfigurationSession session={session} donnees={donnees} />}
