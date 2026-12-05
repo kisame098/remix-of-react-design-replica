@@ -48,12 +48,10 @@ export const ImpressionDossiers = ({ session, dossiers, onFermer }: {
         ? `Version figée le ${new Date(seul.infos.candidat.figeLe!).toLocaleDateString('fr-FR')} : c'est elle qui a été déposée.`
         : 'Une page de récapitulatif, puis une page par année du cycle.'}
       nomFichier={seul ? `Dossier_${nomDeFichier(nomComplet(seul.infos))}` : `Dossiers_${nomDeFichier(session.nom)}`}
-      typeDocument="fiche"
-      generer={async ({ economique }) => {
+      generer={async () => {
         const { genererDossiersScolairesPdf } = await import('@/lib/dossierScolairePdf');
         return genererDossiersScolairesPdf({
           ecole: infosEcole(school),
-          economique,
           session: { type: session.type, nom: session.nom, anneeScolaire: session.anneeScolaire },
           dossiers: dossiers.map(d => ({
             eleve: {
