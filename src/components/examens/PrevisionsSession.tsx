@@ -3,8 +3,10 @@ import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronRight, Info, Loader2, Search, Settings2,
   ShieldAlert, TrendingUp, Users,
 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
-import type { SessionExamen } from '@/hooks/useExamensNationaux';
+import { chargerResultatsPasses, type SessionExamen } from '@/hooks/useExamensNationaux';
+import { calibrer, type Calibration } from '@/lib/examensResultats';
 import { LIBELLE_EXAMEN, NIVEAU_EXAMEN, formatNote } from '@/lib/examens';
 import {
   LIBELLE_RISQUE, disciplinesDeLaClasse, estimerParametres, preverEleve, tauxAttendu,
@@ -39,17 +41,34 @@ const STYLE_RISQUE: Record<NiveauRisque, { badge: string; barre: string; carte: 
   bonne: { badge: 'bg-green-100 text-green-700 border-green-200 hover:bg-green-100', barre: 'bg-green-500', carte: 'text-green-600 bg-green-500/10', icone: CheckCircle2 },
 };
 
-interface Ligne { info: InfosCandidat; prevision: PrevisionEleve }
+export interface LignePrevision { info: InfosCandidat; prevision: PrevisionEleve }
+type Ligne = LignePrevision;
 
-/** Le calcul tourne par petits paquets d'élèves : l'écran reste utilisable pendant ce temps. */
-const usePrevisions = (session: SessionExamen, infos: Map<string, InfosCandidat>, pret: boolean) => {
+/**
+ * Le calcul tourne par petits paquets d'élèves : l'écran reste utilisable
+ * pendant ce temps. Il est d'abord ajusté sur les résultats officiels des
+ * sessions précédentes (couche 4), quand il y en a assez.
+ */
+export const usePrevisions = (session: SessionExamen, infos: Map<string, InfosCandidat>, pret: boolean) => {
+  const { school } = useAuth();
   const { students, subjects, grades, gradePeriods, getSubjectSettings } = useSchool();
   const [lignes, setLignes] = useState<Ligne[] | null>(null);
   const [avancement, setAvancement] = useState(0);
+  // undefined = en cours de lecture ; null = rien à apprendre.
+  const [calibration, setCalibration] = useState<Calibration | null | undefined>(undefined);
   const reglages = session.reglages.prevision;
 
   useEffect(() => {
-    if (!pret) return;
+    if (!school?.id) return;
+    let annule = false;
+    chargerResultatsPasses(school.id, session.type, session.id)
+      .then(r => { if (!annule) setCalibration(calibrer(r.flatMap(x => x.resultats), reglages.seuilAdmission)); })
+      .catch(() => { if (!annule) setCalibration(null); });
+    return () => { annule = true; };
+  }, [school?.id, session.type, session.id, reglages.seuilAdmission]);
+
+  useEffect(() => {
+    if (!pret || calibration === undefined) return;
     let annule = false;
     setLignes(null);
     setAvancement(0);
@@ -72,21 +91,21 @@ const usePrevisions = (session: SessionExamen, infos: Map<string, InfosCandidat>
       for (let k = 0; k < aPrevoir.length; k++) {
         if (annule) return;
         const o = aPrevoir[k];
-        sortie.push({ info: o.info, prevision: preverEleve(o.eleve, parametres, reglages, { mentions: session.type === 'bac', anneesFournies: o.anneesFournies }) });
+        sortie.push({ info: o.info, prevision: preverEleve(o.eleve, parametres, reglages, { mentions: session.type === 'bac', anneesFournies: o.anneesFournies, ajustement: calibration ?? undefined }) });
         if (k % 4 === 3) { setAvancement((k + 1) / aPrevoir.length); await new Promise(r => setTimeout(r, 0)); }
       }
       if (!annule) { setLignes(sortie); setAvancement(1); }
     })();
     return () => { annule = true; };
-  }, [pret, infos, students, subjects, grades, gradePeriods, getSubjectSettings, session.anneeScolaire, session.type, session.reglages.examensBlancs, reglages]);
+  }, [pret, infos, students, subjects, grades, gradePeriods, getSubjectSettings, session.anneeScolaire, session.type, session.reglages.examensBlancs, reglages, calibration]);
 
-  return { lignes, avancement };
+  return { lignes, avancement, calibration };
 };
 
 export const PrevisionsSession = ({ session, infos, donnees, cursusLoading }: {
   session: SessionExamen; infos: Map<string, InfosCandidat>; donnees: DonneesSession; cursusLoading: boolean;
 }) => {
-  const { lignes, avancement } = usePrevisions(session, infos, !cursusLoading);
+  const { lignes, avancement, calibration } = usePrevisions(session, infos, !cursusLoading);
   const reglages = session.reglages.prevision;
   const [classe, setClasse] = useState('toutes');
   const [filtre, setFiltre] = useState<NiveauRisque | 'insuffisant' | null>(null);
@@ -299,6 +318,12 @@ export const PrevisionsSession = ({ session, infos, donnees, cursusLoading }: {
                 <Info className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
                 Taux de la classe = somme des chances de chaque élève. Évolution : écart avec l'estimation faite sans la dernière période notée.
                 Coefficients du bulletin ; matières facultatives non comptées.
+              </p>
+              <p className="text-xs text-muted-foreground mt-1 flex items-start gap-1.5">
+                <TrendingUp className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
+                {calibration
+                  ? <>Ajustée sur {calibration.n} résultats officiels des sessions précédentes : écart école/examen {calibration.decalage > 0 ? '+' : ''}{formatNote(calibration.decalage)} pt.</>
+                  : <>Pas encore ajustée sur des résultats officiels (il en faut au moins 20) : l'écart école/examen est compté à zéro.</>}
               </p>
             </CardContent>
           </Card>

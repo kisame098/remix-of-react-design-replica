@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { ListeCandidats } from '@/components/examens/ListeCandidats';
 import { DossiersScolaires } from '@/components/examens/DossiersScolaires';
 import { PrevisionsSession } from '@/components/examens/PrevisionsSession';
+import { ResultatsSession } from '@/components/examens/ResultatsSession';
 import { DossierCandidat } from '@/components/examens/DossierCandidat';
 import { ConfigurationSession } from '@/components/examens/ConfigurationSession';
 import { PiecesAFournir } from '@/components/examens/PiecesAFournir';
@@ -28,7 +29,7 @@ const RUBRIQUES: { id: Rubrique; label: string; description: string; icon: React
   { id: 'dossiers', label: 'Dossiers scolaires', description: 'Saisir les années passées', icon: FolderOpen },
   { id: 'pieces', label: 'Pièces à fournir', description: 'Suivi des documents', icon: ClipboardCheck },
   { id: 'previsions', label: 'Prévisions', description: 'Taux de réussite estimé', icon: BarChart3 },
-  { id: 'resultats', label: 'Résultats', description: 'Résultats officiels', icon: Trophy, bientot: true },
+  { id: 'resultats', label: 'Résultats', description: 'Résultats officiels', icon: Trophy },
   { id: 'configuration', label: 'Configuration', description: 'Examens blancs', icon: Settings2 },
 ];
 
@@ -122,6 +123,7 @@ const SessionExamen = () => {
           )}
           {rubrique === 'pieces' && <PiecesAFournir session={session} infos={infos} donnees={donnees} />}
           {rubrique === 'previsions' && <PrevisionsSession session={session} infos={infos} donnees={donnees} cursusLoading={cursusLoading} />}
+          {rubrique === 'resultats' && <ResultatsSession session={session} infos={infos} donnees={donnees} cursusLoading={cursusLoading} />}
           {rubrique === 'configuration' && <ConfigurationSession session={session} donnees={donnees} />}
         </div>
       </div>

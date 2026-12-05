@@ -20,7 +20,9 @@ import { computeBacMention } from '@/lib/bacMention';
 // Couche 3 — 10 000 examens simulés par élève, tirages fixés par élève (le
 //   même calcul redonne toujours le même résultat). Les matières à renforcer
 //   se mesurent sur LES MÊMES tirages, +2 points dans une matière.
-// Couche 4 — calibration sur les résultats officiels : étape 4.
+// Couche 4 — calibration sur les résultats officiels (examensResultats.ts) :
+//   l'écart école/examen et la dispersion, appris des sessions passées,
+//   ajustent les examens simulés.
 //
 // C'est une ESTIMATION, une aide au suivi — jamais une décision.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -324,6 +326,18 @@ export const simuler = (niveaux: NiveauMatiere[], p: ParametresEcole, seed: numb
   return sortie;
 };
 
+/** Ajustement appris des résultats officiels (couche 4) : écart école/examen et dispersion. */
+export interface AjustementPrevision { decalage: number; echelle: number }
+
+const ajuster = (x: Float64Array, a?: AjustementPrevision): Float64Array => {
+  if (!a || (a.decalage === 0 && a.echelle === 1) || !x.length) return x;
+  let mu = 0;
+  for (const v of x) mu += v;
+  mu /= x.length;
+  for (let i = 0; i < x.length; i++) x[i] = Math.min(20, Math.max(0, mu + a.echelle * (x[i] - mu) + a.decalage));
+  return x;
+};
+
 const part = (x: Float64Array, f: (v: number) => boolean) => { let c = 0; for (const v of x) if (f(v)) c++; return x.length ? c / x.length : 0; };
 const quantile = (trie: Float64Array, q: number) => trie[Math.min(trie.length - 1, Math.max(0, Math.floor(q * (trie.length - 1))))];
 
@@ -366,6 +380,8 @@ export interface PrevisionEleve {
   base: { nbNotes: number; nbMatieres: number; anneesFournies: number; avecBlanc: boolean };
   /** Chances calculées sans la dernière période notée (évolution). */
   pPrecedente: number | null;
+  /** Moyenne et écart-type des examens simulés AVANT ajustement : ce que la calibration réutilise. */
+  brut: { moyenne: number; ecart: number };
 }
 
 export const SIMULATIONS = 10_000;
@@ -374,11 +390,21 @@ export const SIMULATIONS_COMPARAISON = 2_000;
 export const BONUS_RENFORT = 2;
 
 export const preverEleve = (
-  e: EleveObserve, p: ParametresEcole, r: ReglagesPrevision, o: { mentions: boolean; anneesFournies: number },
+  e: EleveObserve, p: ParametresEcole, r: ReglagesPrevision,
+  o: { mentions: boolean; anneesFournies: number; ajustement?: AjustementPrevision },
 ): PrevisionEleve => {
   const matieres = e.matieres.filter(m => m.coefficient > 0).map(m => niveauMatiere(e.classId, m, p, r));
   const seed = graine(e.id);
-  const sims = simuler(matieres, p, seed, SIMULATIONS);
+  const brutes = simuler(matieres, p, seed, SIMULATIONS);
+  let mBrut = 0;
+  for (const v of brutes) mBrut += v;
+  mBrut /= brutes.length || 1;
+  let vBrut = 0;
+  for (const v of brutes) vBrut += (v - mBrut) ** 2;
+  const brut = { moyenne: mBrut, ecart: Math.sqrt(vBrut / Math.max(1, brutes.length - 1)) };
+  const sims = ajuster(brutes, o.ajustement);
+  const simulerAjuste = (niveaux: NiveauMatiere[], bonus?: { cle: string; points: number }) =>
+    ajuster(simuler(niveaux, p, seed, SIMULATIONS_COMPARAISON, bonus), o.ajustement);
   const trie = Float64Array.from(sims).sort();
   const pAdmis = part(sims, v => v >= r.seuilAdmission);
   const moyenneAttendue = sims.reduce((s, v) => s + v, 0) / (sims.length || 1);
@@ -392,10 +418,10 @@ export const preverEleve = (
   }
 
   // Matières à renforcer : mêmes tirages, +2 points dans une seule matière.
-  const base = part(simuler(matieres, p, seed, SIMULATIONS_COMPARAISON), v => v >= r.seuilAdmission);
+  const base = part(simulerAjuste(matieres), v => v >= r.seuilAdmission);
   const renforts = matieres.map(m => ({
     cle: m.cle, nom: m.nom, coefficient: m.coefficient, moyenne: m.moyenne, pAvant: base,
-    pApres: part(simuler(matieres, p, seed, SIMULATIONS_COMPARAISON, { cle: m.cle, points: BONUS_RENFORT }), v => v >= r.seuilAdmission),
+    pApres: part(simulerAjuste(matieres, { cle: m.cle, points: BONUS_RENFORT }), v => v >= r.seuilAdmission),
   })).sort((a, b) => (b.pApres - b.pAvant) - (a.pApres - a.pAvant) || b.coefficient - a.coefficient);
 
   // Évolution : la même estimation sans la dernière période notée.
@@ -406,7 +432,7 @@ export const preverEleve = (
     const avant = e.matieres.map(m => ({ ...m, observations: m.observations.filter(x => Math.floor(x.t) < derniere) }));
     if (assezDeNotes(avant)) {
       const niveauxAvant = avant.filter(m => m.coefficient > 0).map(m => niveauMatiere(e.classId, m, p, r));
-      pPrecedente = part(simuler(niveauxAvant, p, seed, SIMULATIONS_COMPARAISON), v => v >= r.seuilAdmission);
+      pPrecedente = part(simulerAjuste(niveauxAvant), v => v >= r.seuilAdmission);
     }
   }
 
@@ -427,6 +453,7 @@ export const preverEleve = (
       avecBlanc: e.matieres.some(m => m.observations.some(x => x.type === 'blanc')),
     },
     pPrecedente,
+    brut,
   };
 };
 
