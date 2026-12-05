@@ -354,15 +354,19 @@ export interface LigneDossier {
   etat: EtatAnnee;
 }
 
-/** Une ligne par niveau du cycle, dans l'ordre. */
+/**
+ * Une ligne par année du dossier, dans l'ordre : les années du cycle AVANT
+ * celle de l'examen (2nde, 1ère ; 6ème → 4ème). Le dossier se dépose avant
+ * même le premier semestre de la Tle ou de la 3ème : cette année n'y figure pas.
+ */
 export const lignesDossier = (type: TypeExamen, annees: AnneeCursus[]): LigneDossier[] =>
-  NIVEAUX_DU_CYCLE[type].map(niveau => {
+  NIVEAUX_DU_CYCLE[type].filter(n => n !== NIVEAU_EXAMEN[type]).map(niveau => {
     const annee = annees.filter(a => a.niveau === niveau).sort((a, b) => b.anneeScolaire.localeCompare(a.anneeScolaire))[0];
     const etat: EtatAnnee = !annee ? 'manquante' : aDesNotes(annee) ? 'notes' : annee.document ? 'document' : 'manquante';
     return { niveau, annee, etat };
   });
 
-/** Le dossier est complet quand chaque année du cycle a des notes ou un document. */
+/** Le dossier est complet quand chaque année du dossier a des notes ou un document. */
 export const dossierComplet = (lignes: LigneDossier[]): boolean => lignes.every(l => l.etat !== 'manquante');
 
 // ─── Lecture / écriture de cursus_annees ────────────────────────────────────

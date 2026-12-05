@@ -152,10 +152,14 @@ describe('le dossier d\'un candidat', () => {
     expect(r[0].moyenneAnnuelle).toBe(12.5);
   });
 
-  it('Bac : 2nde, 1ère, Tle ; il manque la 2nde', () => {
+  it('Bac : 2nde et 1ère seulement (le dossier se dépose avant le 1er semestre de Tle) ; il manque la 2nde', () => {
     const l = lignesDossier('bac', [annee('2025-2026', '1ère'), annee('2026-2027', 'Tle')]);
-    expect(l.map(x => [x.niveau, x.etat])).toEqual([['2nde', 'manquante'], ['1ère', 'notes'], ['Tle', 'notes']]);
+    expect(l.map(x => [x.niveau, x.etat])).toEqual([['2nde', 'manquante'], ['1ère', 'notes']]);
     expect(dossierComplet(l)).toBe(false);
+  });
+
+  it('la Tle sans notes ne rend pas un dossier incomplet', () => {
+    expect(dossierComplet(lignesDossier('bac', [annee('2024-2025', '2nde'), annee('2025-2026', '1ère')]))).toBe(true);
   });
 
   it('un redoublant : c\'est la dernière année du niveau qui compte', () => {
@@ -163,11 +167,12 @@ describe('le dossier d\'un candidat', () => {
     expect(l[1].annee?.moyenneAnnuelle).toBe(11);
   });
 
-  it('BFEM : quatre années ; un document seul suffit à compléter une année', () => {
+  it('BFEM : 6ème, 5ème, 4ème ; un document seul suffit à compléter une année', () => {
     const l = lignesDossier('bfem', [
       annee('2023-2024', '6ème'), annee('2024-2025', '5ème'),
       annee('2025-2026', '4ème', { moyenneAnnuelle: null, document: 'livret.jpg' }), annee('2026-2027', '3ème'),
     ]);
+    expect(l.map(x => x.niveau)).toEqual(['6ème', '5ème', '4ème']);
     expect(l[2].etat).toBe('document');
     expect(dossierComplet(l)).toBe(true);
   });
