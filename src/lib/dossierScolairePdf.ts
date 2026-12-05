@@ -6,7 +6,7 @@ import {
 } from '@/lib/styleBulletinPdf';
 import {
   LIBELLE_SOURCE, cleMatiere, formatNote, libellePeriode, lignesDossier, moyenneMatiere, moyennesDeduites,
-  type AnneeCursus, type TypeExamen,
+  matiereRenseignee, type AnneeCursus, type TypeExamen,
 } from '@/lib/examens';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -74,7 +74,7 @@ const pageRecap = (doc: jsPDF, d: DonneesDossiersScolaires, eleve: EleveDossier,
 
   // Disciplines regroupées sous un même nom d'une année à l'autre (« Maths » = « Mathématiques »).
   const disciplines: { cle: string; nom: string }[] = [];
-  for (const l of notees) for (const m of l.annee!.matieres) {
+  for (const l of notees) for (const m of l.annee!.matieres.filter(matiereRenseignee)) {
     const cle = cleMatiere(m.matiere);
     if (!disciplines.some(x => x.cle === cle)) disciplines.push({ cle, nom: m.matiere });
   }
@@ -150,7 +150,7 @@ const pageAnnee = (doc: jsPDF, d: DonneesDossiersScolaires, eleve: EleveDossier,
   const parPeriode = (f: (i: number) => [string, string]) =>
     Array.from({ length: a.nbPeriodes }, (_, i) => { const [n, r] = f(i); return avecRangs ? [n, r] : [n]; }).flat();
 
-  const corps = a.matieres.map(m => [
+  const corps = a.matieres.filter(matiereRenseignee).map(m => [
     m.matiere,
     m.coefficient === null ? '—' : String(m.coefficient),
     ...parPeriode(i => [formatNote(m.notes[i]?.note) || '—', m.notes[i]?.rang ? String(m.notes[i].rang) : '—']),

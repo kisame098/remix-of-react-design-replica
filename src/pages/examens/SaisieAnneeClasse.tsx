@@ -12,7 +12,7 @@ import { accesExamensNationaux } from '@/lib/modeGestion';
 import { cycleDuNiveau, lireConfigScolarite } from '@/lib/configScolarite';
 import { ADMIS, REDOUBLE } from '@/lib/decisionPassage';
 import {
-  aDesNotes, calculerRangs, decisionProposee, formatNote, libellePeriode, moyenneMatiere, moyennesDeduites,
+  aDesNotes, calculerRangs, decisionProposee, formatNote, libellePeriode, matiereRenseignee, moyenneMatiere, moyennesDeduites,
   type AnneeCursus,
 } from '@/lib/examens';
 import { programmeProbable, programmesDuNiveau } from '@/lib/examensProgramme';
@@ -37,9 +37,10 @@ import { toast } from '@/hooks/use-toast';
 // Seuls les élèves qui ont VRAIMENT quelque chose à saisir sont listés : ceux
 // qui ont vécu cette année dans SenClass sont repris de leurs bulletins.
 //
-// « Bilan de l'année » (en tête de la colonne) : établissement d'origine,
-// moyennes des périodes, moyenne annuelle, rang, décision — pour un élève dont
-// on n'a que le récapitulatif, ou pour compléter.
+// « Moyennes générales » (en tête de la colonne) : établissement d'origine,
+// effectif de SA classe, moyenne générale et rang de chaque période (celles du
+// bulletin priment sur notre calcul : une autre école calcule peut-être
+// autrement), moyenne annuelle, rang, décision.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const BILAN = '__bilan__';
@@ -55,7 +56,7 @@ const rangValide = (v: string) => v === '' || /^[1-9]\d{0,3}$/.test(v);
 const entier = (v: string) => (/^[1-9]\d*$/.test(v.trim()) ? Number(v) : null);
 
 /** L'année d'un élève avec ce qu'on a tapé par-dessus. */
-const appliquer = (base: AnneeCursus, s: Record<string, string>, coefficients: Map<string, number | null>, seuil: number, effectif: number | null): AnneeCursus => {
+const appliquer = (base: AnneeCursus, s: Record<string, string>, coefficients: Map<string, number | null>, seuil: number): AnneeCursus => {
   const a: AnneeCursus = structuredClone(base);
   for (const [cle, v] of Object.entries(s)) {
     const [type, x, y] = cle.split('|');
@@ -71,6 +72,7 @@ const appliquer = (base: AnneeCursus, s: Record<string, string>, coefficients: M
     else if (type === 'pr') a.periodes[Number(x)] = { ...a.periodes[Number(x)], rang: entier(v) };
     else if (type === 'ann') a.moyenneAnnuelle = num;
     else if (type === 'rang') a.rangAnnuel = num && Number.isInteger(num) && num > 0 ? num : null;
+    else if (type === 'eff') a.effectif = entier(v);
     else if (type === 'etab') a.etablissement = v.trim() || undefined;
     else if (type === 'dec') a.decision = v || undefined;
   }
@@ -78,7 +80,6 @@ const appliquer = (base: AnneeCursus, s: Record<string, string>, coefficients: M
   if (s.dec === undefined && (!a.decision || a.decision === ADMIS || a.decision === REDOUBLE)) {
     a.decision = decisionProposee(moyennesDeduites(a).annuelle, seuil);
   }
-  if (!a.etablissement && effectif) a.effectif = effectif;
   if (aDesNotes(a)) a.source = 'saisie';
   return a;
 };
@@ -137,7 +138,7 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
   // ─── L'état local : les années de départ, et ce qu'on tape ────────────────
   const [bases, setBases] = useState<Record<string, AnneeCursus>>({});
   const [saisies, setSaisies] = useState<Saisies>({});
-  const [effectif, setEffectif] = useState('');
+  const [effectifTous, setEffectifTous] = useState('');
   const [autres, setAutres] = useState<{ matiere: string; coefficient: number | null }[]>([]);
   const pret = useRef('');
   useEffect(() => {
@@ -153,31 +154,31 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
       });
     }
     setBases(prev => ({ ...b, ...Object.fromEntries(Object.entries(prev).filter(([k]) => b[k])) }));
-    const premier = Object.values(b).find(a => a.effectif)?.effectif;
-    if (premier) setEffectif(String(premier));
   }, [cursusLoading, session, aSaisir, classId, niveau, nbPeriodes, programme]);
 
   const annee = (i: InfosCandidat): AnneeCursus | undefined => {
     const b = bases[i.candidat.studentProfileId];
-    return b && appliquer(b, saisies[i.candidat.studentProfileId] ?? {}, coefficients, seuil, Number(effectif) || null);
+    return b && appliquer(b, saisies[i.candidat.studentProfileId] ?? {}, coefficients, seuil);
   };
 
   // ─── Enregistrement automatique, comme la saisie des notes ────────────────
   const [etat, setEtat] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const sales = useRef(new Set<string>());
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dernier = useRef({ bases, saisies, effectif });
-  dernier.current = { bases, saisies, effectif };
+  const dernier = useRef({ bases, saisies });
+  dernier.current = { bases, saisies };
 
   const enregistrer = useCallback(async () => {
     const ids = [...sales.current];
     sales.current.clear();
     if (ids.length === 0) return;
-    const { bases: b, saisies: s, effectif: e } = dernier.current;
+    const { bases: b, saisies: s } = dernier.current;
     try {
-      await donnees.enregistrerAnnees(ids.filter(id => b[id]).map(id => ({
-        studentProfileId: id, annee: appliquer(b[id], s[id] ?? {}, coefficients, seuil, Number(e) || null),
-      })));
+      // Une matière que l'élève n'a pas suivie (laissée vide) n'est pas gardée dans son dossier.
+      await donnees.enregistrerAnnees(ids.filter(id => b[id]).map(id => {
+        const a = appliquer(b[id], s[id] ?? {}, coefficients, seuil);
+        return { studentProfileId: id, annee: { ...a, matieres: a.matieres.filter(matiereRenseignee) } };
+      }));
       setEtat('saved');
     } catch (err) {
       ids.forEach(id => sales.current.add(id));
@@ -204,6 +205,17 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
     planifier([id]);
   };
   const changerRang = (i: InfosCandidat, cle: string, v: string) => { if (rangValide(v.trim())) changer(i, cle, v.trim(), false); };
+  /** L'effectif tapé une fois, pour chaque élève qui n'en a pas encore (les élèves de l'école, même classe). */
+  const remplirEffectif = () => {
+    const vides = aSaisir.filter(i => !annee(i)?.effectif).map(i => i.candidat.studentProfileId);
+    if (!vides.length) { toast({ title: 'Chaque élève a déjà son effectif' }); return; }
+    setSaisies(prev => {
+      const n = { ...prev };
+      vides.forEach(id => { n[id] = { ...n[id], eff: effectifTous }; });
+      return n;
+    });
+    planifier(vides);
+  };
   const lu = (i: InfosCandidat, cle: string, defaut: string) => saisies[i.candidat.studentProfileId]?.[cle] ?? defaut;
 
   // ─── Vue, recherche, tri ──────────────────────────────────────────────────
@@ -274,7 +286,7 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
         <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
           <button onClick={() => setVue(BILAN)} className={entree(vueActive === BILAN)}>
             <ClipboardList className={`h-3.5 w-3.5 flex-shrink-0 ${vueActive === BILAN ? '' : 'text-muted-foreground'}`} />
-            <span className="truncate">Bilan de l'année</span>
+            <span className="truncate">Moyennes générales</span>
           </button>
           <div className="h-px bg-border my-1.5" />
           {matieres.map(m => {
@@ -310,7 +322,7 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
                 <ChevronRight className="h-3.5 w-3.5" />
                 <span className="font-medium text-foreground truncate">{nomClasse}</span>
               </div>
-              <h1 className="text-2xl font-bold text-foreground">{vueActive === BILAN ? "Bilan de l'année" : vueActive}</h1>
+              <h1 className="text-2xl font-bold text-foreground">{vueActive === BILAN ? 'Moyennes générales, rang et décision' : vueActive}</h1>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               <span className="text-sm text-muted-foreground min-w-[120px] text-right">
@@ -366,9 +378,10 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
                     {vueActive === BILAN && (
                       <>
                         <div className="flex items-center gap-1.5">
-                          <Label htmlFor="effectif" className="text-xs text-muted-foreground whitespace-nowrap">Effectif de la classe</Label>
-                          <Input id="effectif" type="number" min="1" className="w-20 h-8 text-sm" value={effectif} placeholder="-"
-                            onChange={e => { setEffectif(e.target.value); planifier(aSaisir.map(i => i.candidat.studentProfileId)); }} />
+                          <Label htmlFor="effectif-tous" className="text-xs text-muted-foreground whitespace-nowrap">Même effectif pour tous</Label>
+                          <Input id="effectif-tous" inputMode="numeric" className="w-16 h-8 text-sm text-center" value={effectifTous} placeholder="-"
+                            onChange={e => rangValide(e.target.value.trim()) && setEffectifTous(e.target.value.trim())} />
+                          <Button variant="outline" size="sm" className="h-8" disabled={!effectifTous} onClick={remplirEffectif}>Remplir les cases vides</Button>
                         </div>
                         <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={calculerLesRangs}>
                           <Trophy className="h-3.5 w-3.5" />Calculer les rangs
@@ -403,6 +416,7 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
                       <TableRow>
                         <TableHead className="min-w-[160px]">Élève</TableHead>
                         {vueActive === BILAN && <TableHead className="min-w-[170px]">Établissement d'origine</TableHead>}
+                        {vueActive === BILAN && <TableHead className="min-w-[80px] text-center">Effectif</TableHead>}
                         {Array.from({ length: nbPeriodes }, (_, p) => [
                           <TableHead key={`n${p}`} className="min-w-[96px] text-center">
                             {vueActive === BILAN ? `Moy. ${libellePeriode({ nbPeriodes }, p)}` : libellePeriode({ nbPeriodes }, p)}
@@ -440,6 +454,11 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
                                 <TableCell>
                                   <Input className="h-8 text-sm" placeholder="Notre école" value={lu(i, 'etab', b?.etablissement ?? '')}
                                     onChange={e => changer(i, 'etab', e.target.value, false)} />
+                                </TableCell>
+                                <TableCell>
+                                  <Input inputMode="numeric" className="w-16 text-center mx-auto h-8" aria-label="Effectif de sa classe"
+                                    value={lu(i, 'eff', valeur(b?.effectif))} placeholder="-"
+                                    onChange={e => changerRang(i, 'eff', e.target.value)} />
                                 </TableCell>
                                 {Array.from({ length: nbPeriodes }, (_, p) => [
                                   <TableCell key={`n${p}`}>
@@ -506,8 +525,9 @@ const SaisieNiveau = ({ session, donnees, infos, cursusLoading, classId, niveau,
                 </div>
                 {vueActive === BILAN && (
                   <p className="text-xs text-muted-foreground mt-3">
-                    Les cases grisées se calculent toutes seules à partir des notes des matières ; tapez une valeur pour la remplacer
-                    (élève dont vous n'avez que le récapitulatif). Un élève venu d'une autre école garde le rang de son livret.
+                    Tapez la moyenne générale de chaque semestre telle qu'elle figure sur le bulletin : c'est elle qui compte, même si
+                    l'ancienne école calcule autrement que SenClass. Laissée vide, la case affiche en gris la moyenne calculée à partir
+                    des notes des matières. Le rang se lit sur l'effectif de la classe de l'élève.
                   </p>
                 )}
               </CardContent>

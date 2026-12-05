@@ -68,6 +68,14 @@ export interface MatiereAnnee {
   professeur?: string;
 }
 
+/**
+ * Une matière a été suivie par l'élève si elle porte au moins une note, un
+ * rang ou une appréciation. Les autres (matière de notre programme que son
+ * ancienne école ne faisait pas) ne s'affichent ni ne s'impriment.
+ */
+export const matiereRenseignee = (m: MatiereAnnee): boolean =>
+  m.notes.some(n => n.note !== null || n.rang !== null) || !!m.appreciation?.trim();
+
 export interface ResultatPeriode {
   moyenne: number | null;
   rang: number | null;

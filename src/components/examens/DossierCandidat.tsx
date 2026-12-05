@@ -5,7 +5,7 @@ import { useSchool } from '@/contexts/SchoolContext';
 import { lienDocument, type SessionExamen } from '@/hooks/useExamensNationaux';
 import {
   LIBELLE_SOURCE, NIVEAU_EXAMEN, anneeScolaireDuNiveau, anneeVide, dossierComplet, formatNote,
-  libellePeriode, lignesDossier, moyennesDeduites, type AnneeCursus, type LigneDossier,
+  libellePeriode, lignesDossier, moyennesDeduites, type AnneeCursus, type LigneDossier, matiereRenseignee,
 } from '@/lib/examens';
 import { programmeProbable, programmesDuNiveau } from '@/lib/examensProgramme';
 import { cycleDuNiveau, lireConfigScolarite } from '@/lib/configScolarite';
@@ -188,7 +188,7 @@ export const DossierCandidat = ({ session, infos, annees, donnees, onFermer }: {
                   </div>
 
                   <div className="flex flex-wrap gap-2 mt-3">
-                    {a && a.matieres.length > 0 && (
+                    {a && a.matieres.some(matiereRenseignee) && (
                       <Button variant="ghost" size="sm" className="gap-1.5 h-8" onClick={() => setOuverte(ouverte === cle ? null : cle)}>
                         <Eye className="h-3.5 w-3.5" />{ouverte === cle ? 'Masquer' : 'Voir les notes'}
                       </Button>
@@ -299,7 +299,7 @@ const TableauAnnee = ({ annee }: { annee: AnneeCursus }) => {
           </tr>
         </thead>
         <tbody>
-          {annee.matieres.map(m => (
+          {annee.matieres.filter(matiereRenseignee).map(m => (
             <tr key={m.matiere} className="border-t">
               <td className="p-2">{m.matiere}</td>
               <td className="p-2 text-center">{m.coefficient ?? ''}</td>
