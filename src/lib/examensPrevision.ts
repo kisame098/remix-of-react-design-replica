@@ -713,9 +713,6 @@ export interface Objectif {
   moyenneMax: number;
 }
 
-/** Part des fois où l'élève atteint une note située `effort` écarts-types au-dessus de son niveau. */
-export const frequenceAtteinte = (effort: number): number => 1 - phi(effort);
-
 /** Quantile de la loi normale : z tel que P(Z > z) = q (bissection). */
 const zAuDessus = (q: number): number => {
   let bas = -6, haut = 6;

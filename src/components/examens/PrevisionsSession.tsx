@@ -10,7 +10,7 @@ import { calibrer, type Calibration } from '@/lib/examensResultats';
 import { LIBELLE_EXAMEN, NIVEAU_EXAMEN, formatNote } from '@/lib/examens';
 import {
   LIBELLE_RISQUE, assezDeNotes, decalagePourTaux, disciplinesDeLaClasse, distributionBrute, estimerParametres, preverEleve,
-  frequenceAtteinte, tauxAttendu, tauxPourDecalage, type NiveauRisque, type Objectif, type ParametresEcole, type PrevisionEleve, type ReglagesPrevision,
+  tauxAttendu, tauxPourDecalage, type NiveauRisque, type ParametresEcole, type PrevisionEleve, type ReglagesPrevision,
 } from '@/lib/examensPrevision';
 import { observerEleve, periodesComptees } from '@/lib/examensPrevisionDonnees';
 import { TAUX_NATIONAL, TAUX_SERIE_BAC, normaliserSerie, repereNational, tauxVise, type RepereNational } from '@/lib/examensReperesNationaux';
@@ -456,106 +456,81 @@ const FichePrevision = ({ ligne, onFermer, session, reglages }: {
           </p>
         )}
 
-        {p.objectif && <ObjectifEleve objectif={p.objectif} />}
-
-        <div>
-          <p className="text-sm font-semibold mb-2">Niveau estimé par matière</p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Matière</TableHead>
-                <TableHead className="text-center">Coef.</TableHead>
-                <TableHead className="text-center">Niveau estimé</TableHead>
-                <TableHead className="text-center">Notes</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {[...p.matieres].sort((a, b) => b.coefficient - a.coefficient).map(m => (
-                <TableRow key={m.cle}>
-                  <TableCell className="text-sm">{m.nom}</TableCell>
-                  <TableCell className="text-center text-sm">{m.coefficient}</TableCell>
-                  <TableCell className={`text-center text-sm font-semibold ${m.moyenne >= 10 ? 'text-green-600' : 'text-red-500'}`}>
-                    {formatNote(m.moyenne)} <span className="text-xs font-normal text-muted-foreground">± {formatNote(1.28 * Math.sqrt(m.variance))}</span>
-                  </TableCell>
-                  <TableCell className="text-center text-sm text-muted-foreground">{m.nbNotes}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <p className="text-[11px] text-muted-foreground mt-2">
-            Le niveau estimé part de la moyenne de la classe et se rapproche des notes de l'élève à mesure qu'il en a : une seule mauvaise note ne suffit pas à le classer en danger.
-          </p>
-        </div>
+        <MatieresEtObjectif p={p} />
       </DialogContent>
     </Dialog>
   );
 };
 
-/** « Atteinte 1 fois sur 3 », « la plupart du temps »… : ce que l'effort demandé représente pour l'élève. */
-const libelleEffort = (effort: number): string => {
-  const f = frequenceAtteinte(effort);
-  if (f >= 0.5) return 'son niveau actuel';
-  const n = Math.round(1 / f);
-  return n > 50 ? 'presque jamais atteinte' : `atteinte 1 fois sur ${n}`;
-};
-
-/** Le palier à viser, les autres paliers, et le chemin : la note à viser dans chaque matière. */
-const ObjectifEleve = ({ objectif }: { objectif: Objectif }) => {
-  const vise = objectif.paliers[objectif.vise];
-  const chemin = [...vise.chemin].sort((a, b) => b.apport - a.apport);
-  const priorites = new Set(chemin.filter(x => x.cible - x.niveau >= 0.25).slice(0, 3).map(x => x.cle));
+/**
+ * Un seul tableau : le niveau de l'élève dans chaque matière et la note à
+ * viser pour l'objectif conseillé. Au-dessus, les paliers et leurs chances.
+ */
+const MatieresEtObjectif = ({ p }: { p: PrevisionEleve }) => {
+  const o = p.objectif;
+  const vise = o ? o.paliers[o.vise] : null;
+  const gain = new Map((vise?.chemin ?? []).map(c => [c.cle, { points: c.cible - c.niveau, apport: c.apport }]));
+  const lignes = [...p.matieres].sort((a, b) => (gain.get(b.cle)?.apport ?? 0) - (gain.get(a.cle)?.apport ?? 0) || b.coefficient - a.coefficient);
+  const priorites = new Set(lignes.filter(m => (gain.get(m.cle)?.points ?? 0) >= 0.25).slice(0, 3).map(m => m.cle));
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2 flex-wrap">
-        <Target className="h-4 w-4 text-primary" />
-        <p className="text-sm font-semibold">Objectif : {vise.nom} ({formatNote(vise.seuil)} de moyenne)</p>
-        <Badge variant="outline" className="font-normal">chances actuelles {pct(vise.chances)}</Badge>
-      </div>
-
-      {objectif.compromis && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Même au mieux de ses bons jours dans toutes les matières, sa moyenne serait de {formatNote(objectif.moyenneMax)} :
-          {' '}ce palier demande plus que ce que ses notes montrent. Les notes ci-dessous sont le maximum réaliste ; il faut aussi viser le second tour.
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-1.5">
-        {objectif.paliers.map((x, i) => (
-          <Badge key={x.nom} variant={i === objectif.vise ? 'default' : 'secondary'} className="font-normal">
-            {x.nom} · {pct(x.chances)}{!x.atteignable && i !== objectif.vise ? ' · hors de portée' : ''}
-          </Badge>
-        ))}
-      </div>
-
-      {chemin.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Sa moyenne attendue atteint déjà ce palier : garder son niveau dans chaque matière.</p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Matière</TableHead>
-              <TableHead className="text-center">Coef.</TableHead>
-              <TableHead className="text-center">Niveau</TableHead>
-              <TableHead className="text-center">À viser</TableHead>
-              <TableHead>Cette note est</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {chemin.map(x => (
-              <TableRow key={x.cle} className={priorites.has(x.cle) ? 'bg-primary/5' : undefined}>
-                <TableCell className="text-sm">{priorites.has(x.cle) ? <strong>{x.nom}</strong> : x.nom}</TableCell>
-                <TableCell className="text-center text-sm">{x.coefficient}</TableCell>
-                <TableCell className="text-center text-sm">{formatNote(x.niveau)}</TableCell>
-                <TableCell className="text-center text-sm font-semibold">{formatNote(x.cible)}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">{libelleEffort(x.effort)}</TableCell>
-              </TableRow>
+      {o && vise && (
+        <>
+          <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 flex items-center gap-3">
+            <Target className="h-5 w-5 text-primary flex-shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold">Objectif : {vise.nom}</p>
+              <p className="text-xs text-muted-foreground">
+                {vise.chemin.length ? `${formatNote(vise.seuil)} de moyenne, avec les notes à viser ci-dessous` : 'Déjà à sa portée : garder son niveau dans chaque matière'}
+              </p>
+            </div>
+          </div>
+          {o.compromis && (
+            <p className="text-sm text-amber-700">
+              Au mieux de ses bons jours, sa moyenne serait de {formatNote(o.moyenneMax)} : viser aussi le second tour.
+            </p>
+          )}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {o.paliers.map((x, i) => (
+              <div key={x.nom} className={`rounded-lg border px-2.5 py-2 ${i === o.vise ? 'border-primary bg-primary/5' : x.atteignable ? '' : 'opacity-50'}`}>
+                <p className="text-[11px] text-muted-foreground truncate">{x.nom.replace('Mention ', '')}</p>
+                <p className="text-base font-bold">{pct(x.chances)}</p>
+              </div>
             ))}
-          </TableBody>
-        </Table>
+          </div>
+        </>
       )}
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Matière</TableHead>
+            <TableHead className="text-center">Coef.</TableHead>
+            <TableHead className="text-center">Niveau</TableHead>
+            {vise && <TableHead className="text-center">À viser</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {lignes.map(m => {
+            const g = gain.get(m.cle)?.points ?? 0;
+            return (
+              <TableRow key={m.cle}>
+                <TableCell className={`text-sm ${priorites.has(m.cle) ? 'font-semibold' : ''}`}>{m.nom}</TableCell>
+                <TableCell className="text-center text-sm">{m.coefficient}</TableCell>
+                <TableCell className={`text-center text-sm ${m.moyenne >= 10 ? 'text-green-600' : 'text-red-500'}`}>{formatNote(m.moyenne)}</TableCell>
+                {vise && (
+                  <TableCell className="text-center text-sm">
+                    <span className="font-semibold">{formatNote(Math.min(20, m.moyenne + g))}</span>
+                    {g >= 0.05 && <span className="text-xs text-muted-foreground ml-1">+{formatNote(g)}</span>}
+                  </TableCell>
+                )}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
       <p className="text-[11px] text-muted-foreground">
-        Le chemin le plus probable vers ce palier, d'après ses notes : chaque note visée est une note qu'il atteint déjà au moins de temps en temps.
-        En gras, les matières qui apportent le plus.
+        Chances par palier d'après ses notes actuelles. À viser : jamais au-delà de ce qu'il réussit déjà ses bons jours. En gras, les matières qui rapportent le plus.
       </p>
     </div>
   );
