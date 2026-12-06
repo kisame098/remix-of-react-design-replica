@@ -56,7 +56,11 @@ describe('Prévisions', () => {
     fireEvent.click(await screen.findByText('NOM3'));
     const fiche = await screen.findByRole('dialog');
     expect(within(fiche).getByText(/Repose sur 8 notes dans 2 matières/)).toBeInTheDocument();
-    expect(within(fiche).getByText('Niveau estimé par matière')).toBeInTheDocument();
+    // Un seul tableau : niveau et note à viser ; plus de colonne « Cette note est ».
+    expect(within(fiche).getAllByRole('table')).toHaveLength(1);
+    expect(within(fiche).getByText(/^Objectif : /)).toBeInTheDocument();
+    expect(within(fiche).getByRole('columnheader', { name: 'À viser' })).toBeInTheDocument();
+    expect(within(fiche).queryByText('Cette note est')).not.toBeInTheDocument();
   });
 
   it('les réglages (second tour) s\'enregistrent dans la session', async () => {
