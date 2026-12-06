@@ -61,6 +61,12 @@ describe('Prévisions', () => {
     expect(within(fiche).getByText(/^Objectif : /)).toBeInTheDocument();
     expect(within(fiche).getByRole('columnheader', { name: 'À viser' })).toBeInTheDocument();
     expect(within(fiche).queryByText('Cette note est')).not.toBeInTheDocument();
+    // Un autre palier se choisit d'un clic ; on revient au conseillé.
+    const cases = within(fiche).getAllByRole('button', { pressed: false }).filter(b => /%/.test(b.textContent ?? ''));
+    fireEvent.click(cases[cases.length - 1]);
+    expect(within(fiche).getByRole('button', { name: 'Revenir au conseillé' })).toBeInTheDocument();
+    fireEvent.click(within(fiche).getByRole('button', { name: 'Revenir au conseillé' }));
+    expect(within(fiche).getByText('conseillé')).toBeInTheDocument();
   });
 
   it('les réglages (second tour) s\'enregistrent dans la session', async () => {

@@ -456,7 +456,7 @@ const FichePrevision = ({ ligne, onFermer, session, reglages }: {
           </p>
         )}
 
-        <MatieresEtObjectif p={p} />
+        <MatieresEtObjectif key={p.id} p={p} />
       </DialogContent>
     </Dialog>
   );
@@ -468,7 +468,10 @@ const FichePrevision = ({ ligne, onFermer, session, reglages }: {
  */
 const MatieresEtObjectif = ({ p }: { p: PrevisionEleve }) => {
   const o = p.objectif;
-  const vise = o ? o.paliers[o.vise] : null;
+  // Le palier conseillé au départ ; l'école peut en choisir un autre pour voir les notes à viser.
+  const [choisi, setChoisi] = useState(o?.vise ?? 0);
+  const vise = o ? o.paliers[choisi] : null;
+  const conseille = o !== null && choisi === o.vise;
   const gain = new Map((vise?.chemin ?? []).map(c => [c.cle, { points: c.cible - c.niveau, apport: c.apport }]));
   const lignes = [...p.matieres].sort((a, b) => (gain.get(b.cle)?.apport ?? 0) - (gain.get(a.cle)?.apport ?? 0) || b.coefficient - a.coefficient);
   const priorites = new Set(lignes.filter(m => (gain.get(m.cle)?.points ?? 0) >= 0.25).slice(0, 3).map(m => m.cle));
@@ -479,23 +482,38 @@ const MatieresEtObjectif = ({ p }: { p: PrevisionEleve }) => {
           <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 flex items-center gap-3">
             <Target className="h-5 w-5 text-primary flex-shrink-0" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold">Objectif : {vise.nom}</p>
+              <p className="text-sm font-semibold">
+                Objectif : {vise.nom}
+                {conseille ? <span className="ml-1.5 text-xs font-normal text-primary">conseillé</span> : null}
+              </p>
               <p className="text-xs text-muted-foreground">
                 {vise.chemin.length ? `${formatNote(vise.seuil)} de moyenne, avec les notes à viser ci-dessous` : 'Déjà à sa portée : garder son niveau dans chaque matière'}
               </p>
             </div>
+            {!conseille && (
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setChoisi(o.vise)}>Revenir au conseillé</Button>
+            )}
           </div>
-          {o.compromis && (
+          {!vise.atteignable && (
             <p className="text-sm text-amber-700">
-              Au mieux de ses bons jours, sa moyenne serait de {formatNote(o.moyenneMax)} : viser aussi le second tour.
+              Hors de portée d'après ses notes : au mieux de ses bons jours, sa moyenne serait de {formatNote(o.moyenneMax)}.
+              {' '}Les notes ci-dessous sont le maximum réaliste{o.compromis && conseille ? ' ; viser aussi le second tour' : ''}.
             </p>
           )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {o.paliers.map((x, i) => (
-              <div key={x.nom} className={`rounded-lg border px-2.5 py-2 ${i === o.vise ? 'border-primary bg-primary/5' : x.atteignable ? '' : 'opacity-50'}`}>
+              <button
+                key={x.nom}
+                type="button"
+                onClick={() => setChoisi(i)}
+                aria-pressed={i === choisi}
+                className={`rounded-lg border px-2.5 py-2 text-left transition-colors hover:border-primary/60 ${
+                  i === choisi ? 'border-primary bg-primary/5 ring-1 ring-primary' : x.atteignable ? '' : 'opacity-60'
+                }`}
+              >
                 <p className="text-[11px] text-muted-foreground truncate">{x.nom.replace('Mention ', '')}</p>
                 <p className="text-base font-bold">{pct(x.chances)}</p>
-              </div>
+              </button>
             ))}
           </div>
         </>
@@ -530,7 +548,7 @@ const MatieresEtObjectif = ({ p }: { p: PrevisionEleve }) => {
         </TableBody>
       </Table>
       <p className="text-[11px] text-muted-foreground">
-        Chances par palier d'après ses notes actuelles. À viser : jamais au-delà de ce qu'il réussit déjà ses bons jours. En gras, les matières qui rapportent le plus.
+        Cliquez sur un palier pour voir les notes à viser. À viser : jamais au-delà de ce qu'il réussit déjà ses bons jours. En gras, les matières qui rapportent le plus.
       </p>
     </div>
   );
