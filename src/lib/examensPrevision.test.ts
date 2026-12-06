@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   REGLAGES_PREVISION_DEFAUT as R, assezDeNotes, disciplinesDeLaClasse, estimerParametres, lireReglagesPrevision,
-  niveauMatiere, niveauRisque, preverEleve, tauxAttendu, type EleveObserve, type MatiereObservee,
+  decalagePourTaux, niveauMatiere, niveauRisque, preverEleve, tauxAttendu, tauxPourDecalage, type EleveObserve, type MatiereObservee,
 } from './examensPrevision';
 import { observerEleve, periodesComptees } from './examensPrevisionDonnees';
 import type { GradePeriod, Subject } from '@/contexts/SchoolContext';
@@ -25,7 +25,10 @@ const prevoir = (e: EleveObserve) => preverEleve(e, params, R, { mentions: true,
 describe('prévision — couche 1 : le niveau dans chaque matière', () => {
   it('le bruit des notes et la dispersion de la classe sont mesurés sur l\'école', () => {
     expect(params.bruit.devoir).toBeGreaterThan(0);
-    expect(params.aPriori.get('tle|Maths')!.moyenne).toBeCloseTo(10.5, 0);
+    // Devoirs à +0,67 au-dessus de la composition : ramenés à l'échelle de la composition.
+    expect(params.echelle.reference).toBe('composition');
+    expect(params.echelle.devoir).toBeCloseTo(-2 / 3, 5);
+    expect(params.aPriori.get('tle|Maths')!.moyenne).toBeCloseTo(10, 0);
   });
 
   it('contraction : une seule mauvaise note reste proche de la classe ; dix notes décident', () => {
@@ -134,5 +137,55 @@ describe('prévision — lecture des notes de SenClass', () => {
     });
     expect(e.matieres.map(m => m.nom)).toEqual(['Maths']);
     expect(e.matieres[0].observations.map(o => [o.type, o.valeur])).toEqual([['devoir', 12], ['composition', 11], ['blanc', 13]]);
+  });
+});
+
+describe('prévision — échelle de l\'examen et régularité', () => {
+  // Les élèves e0…e19 : devoirs gonflés de 2 points, examens blancs 1 point sous la composition.
+  const avecBlanc = (id: string, niveau: number, ecarts: number[]): EleveObserve => ({
+    id, classId: 'tle',
+    matieres: ['Maths', 'Philo', 'Anglais'].map(cle => ({
+      cle, nom: cle, coefficient: 2, anterieures: [],
+      observations: [
+        ...ecarts.map((d, j) => ({ valeur: niveau + 2 + d, type: 'devoir' as const, t: 0.1 * (j + 1) })),
+        { valeur: niveau, type: 'composition' as const, t: 0.8 },
+        ...ecarts.map((d, j) => ({ valeur: niveau + 2 + d, type: 'devoir' as const, t: 1 + 0.1 * (j + 1) })),
+        { valeur: niveau, type: 'composition' as const, t: 1.8 },
+        { valeur: niveau - 1, type: 'blanc' as const, t: 2.5 },
+      ],
+    })),
+  });
+  const ecole = Array.from({ length: 24 }, (_, i) => avecBlanc(`r${i}`, 8 + (i % 8), i % 3 === 0 ? [-4, 4, 0] : [-1, 1, 0]));
+  const p = estimerParametres(ecole);
+
+  it('les devoirs, où l\'on se rattrape, sont ramenés au niveau des examens blancs', () => {
+    expect(p.echelle.reference).toBe('blanc');
+    expect(p.echelle.devoir).toBeCloseTo(-3, 5);
+    expect(p.echelle.composition).toBeCloseTo(-1, 5);
+  });
+
+  it('un élève irrégulier a une dispersion propre plus grande qu\'un élève régulier', () => {
+    expect(p.regularite.get('r0')!).toBeGreaterThan(1);
+    expect(p.regularite.get('r1')!).toBeLessThan(1);
+  });
+
+  it('même niveau : au-dessus du seuil, l\'irrégulier a moins de chances ; en dessous, plus', () => {
+    const regle = { ...R, poidsAnterieur: 0 };
+    // Jumeaux de r0 (irrégulier) et r1 (régulier), au même niveau.
+    const irr = avecBlanc('r0', 13, [-4, 4, 0]), reg = avecBlanc('r1', 13, [-1, 1, 0]);
+    const pi = preverEleve(irr, p, regle, { mentions: false, anneesFournies: 0 });
+    const pr = preverEleve(reg, p, regle, { mentions: false, anneesFournies: 0 });
+    expect(pi.regularite).toBeGreaterThan(pr.regularite);
+    expect(pi.pAdmis).toBeLessThan(pr.pAdmis);
+    const irrBas = avecBlanc('r0', 9, [-4, 4, 0]), regBas = avecBlanc('r1', 9, [-1, 1, 0]);
+    expect(preverEleve(irrBas, p, regle, { mentions: false, anneesFournies: 0 }).pAdmis)
+      .toBeGreaterThan(preverEleve(regBas, p, regle, { mentions: false, anneesFournies: 0 }).pAdmis);
+  });
+
+  it('le décalage trouvé donne bien le taux visé', () => {
+    const d = [{ moyenne: 11, ecart: 1.5 }, { moyenne: 9, ecart: 2 }, { moyenne: 13, ecart: 1 }];
+    const x = decalagePourTaux(d, 10, 0.4);
+    expect(tauxPourDecalage(d, 10, x)).toBeCloseTo(0.4, 3);
+    expect(x).toBeLessThan(0);
   });
 });

@@ -362,6 +362,13 @@ codés en dur.
   - le calcul est fait par des fonctions pures et testées, comme le reste
     du chemin des notes.
 
+**Ajouts de décembre 2026 (à la demande du directeur)**
+
+- *Échelle de l'examen.* Les devoirs (on s'y rattrape) sont en moyenne plus hauts que les compositions, et les compositions plus hautes que les examens blancs. Ces écarts sont mesurés dans l'école (au moins 20 paires élève-matière) et retirés avant tout calcul : le niveau estimé est celui d'un examen blanc s'il y en a, sinon celui d'une composition.
+- *Régularité.* Chaque élève a sa propre dispersion (écarts entre ses notes, rapportés à ceux de l'école), ramenée vers celle de l'école d'autant plus qu'il a peu de notes (bayésien empirique, loi inverse-khi²). Elle élargit son incertitude et l'aléa de son jour d'examen : à même moyenne, un élève irrégulier au-dessus du seuil a moins de chances, en dessous il en a plus.
+- *Repère national.* Taux de réussite définitifs du Bac (2015-2026) et du BFEM (2016-2026), et du Bac par série (2024, 2025), sources dans `src/lib/examensReperesNationaux.ts`. Le repère d'une série = niveau national des trois dernières sessions + écart propre de la série (échelle logit). Le taux prévu d'une série est tiré vers ce repère pour une part réglable (50 % par défaut, choix de départ et non un chiffre publié), divisée par 1 + le nombre de sessions dont l'école a saisi les résultats.
+- *Dominantes.* Déjà comptées : chaque matière pèse son coefficient dans la moyenne simulée.
+
 ### 5.3 Signaler les élèves en difficulté
 
 - Trois niveaux : **En danger**, **À surveiller**, **En bonne voie**.

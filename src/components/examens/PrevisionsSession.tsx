@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronRight, Info, Loader2, Search, Settings2,
-  ShieldAlert, TrendingUp, Users,
+  Landmark, ShieldAlert, TrendingUp, Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
@@ -9,10 +9,11 @@ import { chargerResultatsPasses, type SessionExamen } from '@/hooks/useExamensNa
 import { calibrer, type Calibration } from '@/lib/examensResultats';
 import { LIBELLE_EXAMEN, NIVEAU_EXAMEN, formatNote } from '@/lib/examens';
 import {
-  LIBELLE_RISQUE, disciplinesDeLaClasse, estimerParametres, preverEleve, tauxAttendu,
-  type NiveauRisque, type PrevisionEleve, type ReglagesPrevision,
+  LIBELLE_RISQUE, assezDeNotes, decalagePourTaux, disciplinesDeLaClasse, distributionBrute, estimerParametres, preverEleve,
+  tauxAttendu, tauxPourDecalage, type NiveauRisque, type ParametresEcole, type PrevisionEleve, type ReglagesPrevision,
 } from '@/lib/examensPrevision';
 import { observerEleve, periodesComptees } from '@/lib/examensPrevisionDonnees';
+import { TAUX_NATIONAL, TAUX_SERIE_BAC, normaliserSerie, repereNational, tauxVise, type RepereNational } from '@/lib/examensReperesNationaux';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,6 +35,7 @@ import { nomComplet, type DonneesSession, type InfosCandidat } from './infosCand
 // ═══════════════════════════════════════════════════════════════════════════
 
 const pct = (p: number) => `${Math.round(p * 100)} %`;
+const signe = (v: number) => `${v > 0 ? '+' : ''}${formatNote(v)}`;
 
 const STYLE_RISQUE: Record<NiveauRisque, { badge: string; barre: string; carte: string; icone: React.ElementType }> = {
   danger: { badge: 'bg-red-100 text-red-700 border-red-200 hover:bg-red-100', barre: 'bg-red-500', carte: 'text-red-600 bg-red-500/10', icone: ShieldAlert },
@@ -44,10 +46,24 @@ const STYLE_RISQUE: Record<NiveauRisque, { badge: string; barre: string; carte: 
 export interface LignePrevision { info: InfosCandidat; prevision: PrevisionEleve }
 type Ligne = LignePrevision;
 
+/** Le repère national d'un groupe de candidats (une série), et ce qu'il a changé. */
+export interface AncrageGroupe {
+  cle: string;
+  repere: RepereNational;
+  /** Part du repère retenue. */
+  poids: number;
+  /** Taux d'après les seules notes de l'école, et taux visé. */
+  tauxEcole: number;
+  tauxVise: number;
+  effectif: number;
+}
+
 /**
  * Le calcul tourne par petits paquets d'élèves : l'écran reste utilisable
  * pendant ce temps. Il est d'abord ajusté sur les résultats officiels des
- * sessions précédentes (couche 4), quand il y en a assez.
+ * sessions précédentes (couche 4), quand il y en a assez ; puis chaque série
+ * est tirée vers son taux national (couche 5), pour la part réglée, divisée
+ * par 1 + le nombre de sessions passées dont l'école a saisi les résultats.
  */
 export const usePrevisions = (session: SessionExamen, infos: Map<string, InfosCandidat>, pret: boolean) => {
   const { school } = useAuth();
@@ -56,14 +72,21 @@ export const usePrevisions = (session: SessionExamen, infos: Map<string, InfosCa
   const [avancement, setAvancement] = useState(0);
   // undefined = en cours de lecture ; null = rien à apprendre.
   const [calibration, setCalibration] = useState<Calibration | null | undefined>(undefined);
+  const [sessionsConnues, setSessionsConnues] = useState(0);
+  const [ancrages, setAncrages] = useState<AncrageGroupe[]>([]);
+  const [echelle, setEchelle] = useState<ParametresEcole['echelle'] | null>(null);
   const reglages = session.reglages.prevision;
 
   useEffect(() => {
     if (!school?.id) return;
     let annule = false;
     chargerResultatsPasses(school.id, session.type, session.id)
-      .then(r => { if (!annule) setCalibration(calibrer(r.flatMap(x => x.resultats), reglages.seuilAdmission)); })
-      .catch(() => { if (!annule) setCalibration(null); });
+      .then(r => {
+        if (annule) return;
+        setSessionsConnues(r.length);
+        setCalibration(calibrer(r.flatMap(x => x.resultats), reglages.seuilAdmission));
+      })
+      .catch(() => { if (!annule) { setSessionsConnues(0); setCalibration(null); } });
     return () => { annule = true; };
   }, [school?.id, session.type, session.id, reglages.seuilAdmission]);
 
@@ -85,27 +108,57 @@ export const usePrevisions = (session: SessionExamen, infos: Map<string, InfosCa
     });
     const parametres = estimerParametres(observes.map(o => o.eleve));
     const aPrevoir = observes.filter((o): o is typeof o & { info: InfosCandidat } => !!o.info);
+    const cal = calibration ?? { decalage: 0, echelle: 1 };
+    const poids = reglages.poidsNational / (1 + sessionsConnues);
+    const cleGroupe = (i: InfosCandidat) => (session.type === 'bac' ? normaliserSerie(i.serie) ?? '' : '');
 
     (async () => {
+      // 1) Repère national : un décalage par série, pour que son taux prévu
+      //    se rapproche du taux national de la série.
+      const decalages = new Map<string, number>();
+      const groupes: AncrageGroupe[] = [];
+      if (poids > 0) {
+        const parGroupe = new Map<string, { moyenne: number; ecart: number }[]>();
+        for (let k = 0; k < aPrevoir.length; k++) {
+          if (annule) return;
+          const o = aPrevoir[k];
+          if (!assezDeNotes(o.eleve.matieres)) continue;
+          const d = distributionBrute(o.eleve, parametres, reglages);
+          const g = parGroupe.get(cleGroupe(o.info)) ?? [];
+          g.push({ moyenne: d.moyenne + cal.decalage, ecart: d.ecart * cal.echelle });
+          parGroupe.set(cleGroupe(o.info), g);
+          if (k % 8 === 7) { setAvancement(0.3 * (k + 1) / aPrevoir.length); await new Promise(r => setTimeout(r, 0)); }
+        }
+        for (const [cle, dists] of parGroupe) {
+          const repere = repereNational(session.type, cle || null);
+          const tauxEcole = tauxPourDecalage(dists, reglages.seuilAdmission, 0);
+          const vise = tauxVise(tauxEcole, repere.taux, poids);
+          decalages.set(cle, decalagePourTaux(dists, reglages.seuilAdmission, vise));
+          groupes.push({ cle, repere, poids, tauxEcole, tauxVise: vise, effectif: dists.length });
+        }
+      }
+      // 2) Le calcul complet, avec l'ajustement de l'école et celui de la série.
+      const debut = poids > 0 ? 0.3 : 0;
       const sortie: Ligne[] = [];
       for (let k = 0; k < aPrevoir.length; k++) {
         if (annule) return;
         const o = aPrevoir[k];
-        sortie.push({ info: o.info, prevision: preverEleve(o.eleve, parametres, reglages, { mentions: session.type === 'bac', anneesFournies: o.anneesFournies, ajustement: calibration ?? undefined }) });
-        if (k % 4 === 3) { setAvancement((k + 1) / aPrevoir.length); await new Promise(r => setTimeout(r, 0)); }
+        const ajustement = { decalage: cal.decalage + (decalages.get(cleGroupe(o.info)) ?? 0), echelle: cal.echelle };
+        sortie.push({ info: o.info, prevision: preverEleve(o.eleve, parametres, reglages, { mentions: session.type === 'bac', anneesFournies: o.anneesFournies, ajustement }) });
+        if (k % 4 === 3) { setAvancement(debut + (1 - debut) * (k + 1) / aPrevoir.length); await new Promise(r => setTimeout(r, 0)); }
       }
-      if (!annule) { setLignes(sortie); setAvancement(1); }
+      if (!annule) { setAncrages(groupes); setEchelle(parametres.echelle); setLignes(sortie); setAvancement(1); }
     })();
     return () => { annule = true; };
-  }, [pret, infos, students, subjects, grades, gradePeriods, getSubjectSettings, session.anneeScolaire, session.type, session.reglages.examensBlancs, reglages, calibration]);
+  }, [pret, infos, students, subjects, grades, gradePeriods, getSubjectSettings, session.anneeScolaire, session.type, session.reglages.examensBlancs, reglages, calibration, sessionsConnues]);
 
-  return { lignes, avancement, calibration };
+  return { lignes, avancement, calibration, ancrages, echelle };
 };
 
 export const PrevisionsSession = ({ session, infos, donnees, cursusLoading }: {
   session: SessionExamen; infos: Map<string, InfosCandidat>; donnees: DonneesSession; cursusLoading: boolean;
 }) => {
-  const { lignes, avancement, calibration } = usePrevisions(session, infos, !cursusLoading);
+  const { lignes, avancement, calibration, ancrages, echelle } = usePrevisions(session, infos, !cursusLoading);
   const reglages = session.reglages.prevision;
   const [classe, setClasse] = useState('toutes');
   const [filtre, setFiltre] = useState<NiveauRisque | 'insuffisant' | null>(null);
@@ -319,12 +372,26 @@ export const PrevisionsSession = ({ session, infos, donnees, cursusLoading }: {
                 Taux de la classe = somme des chances de chaque élève. Évolution : écart avec l'estimation faite sans la dernière période notée.
                 Coefficients du bulletin ; matières facultatives non comptées.
               </p>
+              {echelle && (echelle.devoir !== 0 || echelle.composition !== 0) && (
+                <p className="text-xs text-muted-foreground mt-1 flex items-start gap-1.5">
+                  <TrendingUp className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
+                  Notes ramenées au niveau {echelle.reference === 'blanc' ? 'des examens blancs' : 'des compositions'} :
+                  {' '}devoirs {signe(echelle.devoir)} pt{echelle.reference === 'blanc' ? <>, compositions {signe(echelle.composition)} pt</> : null} (écart mesuré dans l'école).
+                </p>
+              )}
               <p className="text-xs text-muted-foreground mt-1 flex items-start gap-1.5">
                 <TrendingUp className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
                 {calibration
-                  ? <>Ajustée sur {calibration.n} résultats officiels des sessions précédentes : écart école/examen {calibration.decalage > 0 ? '+' : ''}{formatNote(calibration.decalage)} pt.</>
-                  : <>Pas encore ajustée sur des résultats officiels (il en faut au moins 20) : l'écart école/examen est compté à zéro.</>}
+                  ? <>Ajustée sur {calibration.n} résultats officiels des sessions précédentes : écart école/examen {signe(calibration.decalage)} pt.</>
+                  : <>Pas encore de résultats officiels de l'école pour l'ajuster (il en faut au moins 20).</>}
               </p>
+              {ancrages.map(a => (
+                <p key={a.cle} className="text-xs text-muted-foreground mt-1 flex items-start gap-1.5">
+                  <Landmark className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
+                  {a.cle ? `Série ${a.cle}` : LIBELLE_EXAMEN[session.type]} : {pct(a.repere.taux)} au national ({a.repere.libelle}).
+                  {' '}D'après les notes seules {pct(a.tauxEcole)}, taux prévu {pct(a.tauxVise)} (repère compté pour {pct(a.poids)}).
+                </p>
+              ))}
             </CardContent>
           </Card>
         </>
@@ -382,6 +449,13 @@ const FichePrevision = ({ ligne, onFermer, session, reglages }: {
           {' · '}{p.base.anneesFournies ? `${p.base.anneesFournies} année${p.base.anneesFournies > 1 ? 's' : ''} passée${p.base.anneesFournies > 1 ? 's' : ''}` : 'aucune année passée'}
           {' · '}{p.base.avecBlanc ? 'avec examen blanc' : 'sans examen blanc'}
         </p>
+        {p.suffisant && Math.abs(p.regularite - 1) >= 0.2 && (
+          <p className="text-xs text-muted-foreground">
+            {p.regularite > 1
+              ? <>Notes irrégulières : elles varient {formatNote(Math.sqrt(p.regularite))} fois plus que celles des autres élèves. Le jour de l'examen peut aller bien au-dessus ou bien en dessous de son niveau.</>
+              : <>Notes régulières : le jour de l'examen devrait rester proche de son niveau.</>}
+          </p>
+        )}
 
         {p.suffisant && utiles.length > 0 && (
           <div className="space-y-2">
@@ -440,6 +514,7 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
     seuilDanger: String(Math.round(r.seuilDanger * 100)),
     seuilBonneVoie: String(Math.round(r.seuilBonneVoie * 100)),
     partFaibleSignalee: String(Math.round(r.partFaibleSignalee * 100)),
+    poidsNational: String(Math.round(r.poidsNational * 100)),
   });
   const [b, setB] = useState(initial);
   const [enCours, setEnCours] = useState(false);
@@ -465,6 +540,7 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
       seuilDanger: nombre(b.seuilDanger) / 100,
       seuilBonneVoie: nombre(b.seuilBonneVoie) / 100,
       partFaibleSignalee: nombre(b.partFaibleSignalee) / 100,
+      poidsNational: nombre(b.poidsNational) / 100,
     };
     const erreurs: string[] = [];
     if (!(v.seuilAdmission > 0 && v.seuilAdmission <= 20)) erreurs.push('La moyenne d\'admission doit être entre 0 et 20.');
@@ -472,6 +548,7 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
     if (!(v.poidsAnterieur >= 0 && v.poidsAnterieur <= 0.9)) erreurs.push('Le poids des années passées doit être entre 0 et 90 %.');
     if (!(v.seuilDanger >= 0 && v.seuilBonneVoie <= 1 && v.seuilDanger <= v.seuilBonneVoie)) erreurs.push('« En danger » doit être sous « En bonne voie », entre 0 et 100 %.');
     if (!(v.partFaibleSignalee > 0 && v.partFaibleSignalee <= 1)) erreurs.push('La part d\'élèves faibles doit être entre 1 et 100 %.');
+    if (!(v.poidsNational >= 0 && v.poidsNational <= 1)) erreurs.push('Le poids du taux national doit être entre 0 et 100 %.');
     if (erreurs.length) { toast({ title: 'Réglages incorrects', description: erreurs.join(' '), variant: 'destructive' }); return; }
     setEnCours(true);
     try {
@@ -497,12 +574,40 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
           {champ('partFaibleSignalee', 'Matière signalée au-delà de', 'Part des élèves sous 10 dans la matière.', '%')}
           {champ('seuilDanger', '« En danger » sous', 'Chances d\'être admis.', '%')}
           {champ('seuilBonneVoie', '« En bonne voie » au-dessus de', 'Entre les deux : « À surveiller ».', '%')}
+          {champ('poidsNational', 'Poids du taux national', 'Part du taux national de la série dans le taux prévu. Divisée par 2, 3… après 1, 2… sessions de résultats de l\'école. 0 = ignoré.', '%')}
         </div>
+        <TauxNationaux type={session.type} />
         <DialogFooter>
           <Button variant="outline" onClick={onFermer}>Annuler</Button>
           <Button onClick={enregistrer} disabled={enCours}>{enCours && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}Enregistrer</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+};
+
+/** Les taux nationaux connus, avec leur année : ce que la prévision prend comme repère. */
+const TauxNationaux = ({ type }: { type: SessionExamen['type'] }) => {
+  const annees = Object.entries(TAUX_NATIONAL[type]).sort((a, b) => Number(a[0]) - Number(b[0]));
+  return (
+    <div className="rounded-lg border p-3 space-y-2">
+      <p className="text-sm font-medium flex items-center gap-1.5"><Landmark className="h-4 w-4" />Taux de réussite national au {LIBELLE_EXAMEN[type]}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {annees.map(([a, t]) => <Badge key={a} variant="secondary" className="font-normal">{a} : {pct(t)}</Badge>)}
+      </div>
+      {type === 'bac' && (
+        <>
+          <p className="text-xs text-muted-foreground">Par série (2024 / 2025) :</p>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(TAUX_SERIE_BAC).map(([k, t]) => (
+              <Badge key={k} variant="outline" className="font-normal">{k} : {Object.values(t).map(pct).join(' / ')}</Badge>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="text-[11px] text-muted-foreground">
+        Résultats définitifs. Sources : ministère de l'Enseignement supérieur (MESRI), ministère de l'Éducation nationale, DEXCO, ANSD, COSYDEP.
+      </p>
+    </div>
   );
 };
