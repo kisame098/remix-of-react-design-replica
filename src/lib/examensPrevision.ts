@@ -80,6 +80,12 @@ export interface ReglagesPrevision {
   partFaibleSignalee: number;
   /** Part du repère national (taux de la série) dans le taux prévu, 0 = ignoré. */
   poidsNational: number;
+  /**
+   * Une note est jugée atteignable si l'élève l'atteint au moins cette part
+   * des fois, d'après ses notes (1/6 : à peu près un écart-type au-dessus de
+   * son niveau, ses bons jours).
+   */
+  frequenceAtteignable: number;
 }
 
 /**
@@ -97,6 +103,7 @@ export const REGLAGES_PREVISION_DEFAUT: ReglagesPrevision = {
   seuilBonneVoie: 0.7,
   partFaibleSignalee: 0.4,
   poidsNational: 0.5,
+  frequenceAtteignable: 1 / 6,
 };
 
 const nombreEntre = (v: unknown, min: number, max: number): number | undefined =>
@@ -113,6 +120,7 @@ export const lireReglagesPrevision = (v: unknown): ReglagesPrevision => {
     seuilBonneVoie: nombreEntre(o.seuilBonneVoie, 0, 1) ?? d.seuilBonneVoie,
     partFaibleSignalee: nombreEntre(o.partFaibleSignalee, 0, 1) ?? d.partFaibleSignalee,
     poidsNational: nombreEntre(o.poidsNational, 0, 1) ?? d.poidsNational,
+    frequenceAtteignable: nombreEntre(o.frequenceAtteignable, 0.01, 0.5) ?? d.frequenceAtteignable,
   };
   if (r.seuilSecondTour !== null && r.seuilSecondTour >= r.seuilAdmission) r.seuilSecondTour = null;
   if (r.seuilBonneVoie < r.seuilDanger) r.seuilBonneVoie = r.seuilDanger;
@@ -131,9 +139,15 @@ export interface ParametresEcole {
   /** Variance de la forme du jour, commune aux épreuves d'un élève. */
   formeDuJour: number;
   /** Points ajoutés à chaque type de note pour la ramener à l'échelle de l'examen (mesurés). */
-  echelle: { devoir: number; composition: number; blanc: number; annuelle: number; reference: 'blanc' | 'composition' };
+  echelle: {
+    devoir: number; composition: number; blanc: number; annuelle: number; reference: 'blanc' | 'composition';
+    /** Points ajoutés à la moyenne de l'année n−1, n−2 : une note de 2nde vaut moins qu'une note de Terminale. */
+    passees: number[];
+  };
   /** Dispersion propre de chaque élève, rapportée à celle de l'école (1 = habituelle). */
   regularite: Map<string, number>;
+  /** Force du rappel vers la dispersion habituelle (degrés de liberté de la loi a priori). */
+  forceRegularite: number;
 }
 
 /** Plancher numérique d'une variance (0,5 point d'écart-type) : évite une division par zéro. */
@@ -278,7 +292,24 @@ const mesurerEchelle = (eleves: EleveObserve[]): ParametresEcole['echelle'] => {
     // Une moyenne annuelle mêle devoirs et compositions à parts égales.
     annuelle: (devoir + composition) / 2,
     reference: blancSurCompo === null ? 'composition' : 'blanc',
+    passees: [],
   };
+};
+
+/**
+ * Une moyenne de 2nde ou de 1ère n'a pas la valeur d'une note de Terminale :
+ * l'écart moyen entre l'année passée d'un élève et son année en cours (dans
+ * la même matière, déjà ramenées à l'échelle de l'examen) est mesuré dans
+ * l'école, pour l'année n−1 et l'année n−2, puis retiré.
+ */
+const mesurerDerive = (eleves: EleveObserve[]): number[] => {
+  const ecarts: number[][] = [[], []];
+  for (const e of eleves) for (const m of e.matieres) {
+    if (m.observations.length < 2) continue;
+    const actuelle = moyenne(m.observations.map(o => o.valeur));
+    m.anterieures.slice(0, 2).forEach((v, i) => ecarts[i].push(v - actuelle));
+  }
+  return ecarts.map(x => (x.length >= PAIRES_MIN ? -moyenne(x) : 0));
 };
 
 /** Les notes d'un élève, ramenées à l'échelle de l'examen. */
@@ -287,7 +318,7 @@ const versEchelle = (e: EleveObserve, x: ParametresEcole['echelle']): EleveObser
   matieres: e.matieres.map(m => ({
     ...m,
     observations: m.observations.map(o => ({ ...o, valeur: Math.min(20, Math.max(0, o.valeur + x[o.type])) })),
-    anterieures: m.anterieures.map(v => Math.min(20, Math.max(0, v + x.annuelle))),
+    anterieures: m.anterieures.map((v, i) => Math.min(20, Math.max(0, v + x.annuelle + (x.passees[Math.min(i, x.passees.length - 1)] ?? 0)))),
   })),
 });
 
@@ -309,38 +340,42 @@ const dispersionEleve = (e: EleveObserve, bruit: Record<TypeNote, number>) => {
  * qu'il a peu de notes. La force du rappel vient de l'école elle-même : de
  * combien les élèves diffèrent VRAIMENT, une fois retiré le hasard des notes.
  */
-const mesurerRegularite = (eleves: EleveObserve[], bruit: Record<TypeNote, number>): Map<string, number> => {
+const mesurerRegularite = (eleves: EleveObserve[], bruit: Record<TypeNote, number>): { carte: Map<string, number>; force: number } => {
   const d = eleves.map(e => ({ id: e.id, ...dispersionEleve(e, bruit) })).filter(x => x.ddl >= 2);
   const sortie = new Map<string, number>();
-  if (d.length < 10) return sortie;
+  const rien = { carte: sortie, force: Infinity };
+  if (d.length < 10) return rien;
   const commun = d.reduce((s, x) => s + x.ss, 0) / d.reduce((s, x) => s + x.ddl, 0);
-  if (!(commun > 0)) return sortie;
+  if (!(commun > 0)) return rien;
   const f = d.map(x => x.ss / x.ddl / commun);
   const mu = moyenne(f);
   const dispersion = f.reduce((s, v) => s + (v - mu) ** 2, 0) / (f.length - 1);
   // Variance réelle des régularités = dispersion observée − hasard (≈ 2 / ddl).
   const tau2 = dispersion - moyenne(d.map(x => 2 / x.ddl));
-  if (!(tau2 > 0)) return sortie;
+  if (!(tau2 > 0)) return rien;
   // Loi a priori inverse-khi² de moyenne 1 et de variance tau2 : nu0 = 4 + 2 / tau2.
   const nu0 = 4 + 2 / tau2;
   d.forEach((x, i) => {
     const v = (nu0 - 2 + x.ddl * f[i]) / (nu0 + x.ddl - 2);
     sortie.set(x.id, Math.min(4, Math.max(0.25, v)));
   });
-  return sortie;
+  return { carte: sortie, force: nu0 };
 };
 
 export const estimerParametres = (bruts: EleveObserve[]): ParametresEcole => {
-  const echelle = mesurerEchelle(bruts);
+  const premiere = mesurerEchelle(bruts);
+  const echelle = { ...premiere, passees: mesurerDerive(bruts.map(e => versEchelle(e, premiere))) };
   const eleves = bruts.map(e => versEchelle(e, echelle));
   const bruit = mesurerBruit(eleves);
+  const regularite = mesurerRegularite(eleves, bruit);
   return {
     bruit,
     aPriori: mesurerAPriori(eleves, bruit),
     variancePente: mesurerVariancePente(eleves, bruit),
     formeDuJour: mesurerFormeDuJour(eleves, bruit),
     echelle,
-    regularite: mesurerRegularite(eleves, bruit),
+    regularite: regularite.carte,
+    forceRegularite: regularite.force,
   };
 };
 
@@ -506,6 +541,8 @@ export interface PrevisionEleve {
   brut: { moyenne: number; ecart: number };
   /** Dispersion propre de l'élève rapportée à celle de l'école (1 = habituelle). */
   regularite: number;
+  /** Le palier à viser et le chemin le plus probable pour l'atteindre. */
+  objectif: Objectif | null;
 }
 
 export const SIMULATIONS = 10_000;
@@ -581,6 +618,7 @@ export const preverEleve = (
     pPrecedente,
     brut,
     regularite,
+    objectif: suffisant ? recommander(e, matieres, ecole, p, regularite, r, { mentions: o.mentions, ajustement: o.ajustement, sims }) : null,
   };
 };
 
@@ -619,6 +657,150 @@ export const decalagePourTaux = (dists: { moyenne: number; ecart: number }[], se
     if (tauxPourDecalage(dists, seuil, milieu) < vise) bas = milieu; else haut = milieu;
   }
   return (bas + haut) / 2;
+};
+
+// ─── Objectif et chemin (recommandation) ────────────────────────────────────
+//
+// Pour chaque palier (second tour, admis, Assez Bien, Bien, Très Bien), la
+// question est : « s'il l'atteint par son travail, comment l'atteint-il le
+// plus probablement ? ». Le niveau de chaque matière suit une loi normale
+// (niveau estimé, incertitude, dispersion propre de l'élève dans la
+// matière) ; sachant que sa moyenne pondérée atteint le palier, la valeur la
+// plus probable de chaque niveau est l'espérance conditionnelle :
+//     écart_m = c_m·d_m · G / Σ c²·d
+// (G = points pondérés qui manquent, d_m = variance de la matière m). La
+// forme du jour, qui ne se travaille pas, n'entre pas dans le partage.
+// L'effort va donc là où le coefficient est fort ET où l'élève a déjà montré
+// qu'il pouvait monter. Une note est plafonnée à 20.
+// Un palier est ATTEIGNABLE si chaque note visée est une note que l'élève
+// atteint déjà au moins une fois sur six (réglable) : jamais « vise 18 » à
+// qui n'approche pas 18. Ce plafond par matière vient de SES notes de
+// l'année (et des années passées, ramenées au niveau de la Terminale). On
+// vise le plus haut palier atteignable ; s'il n'y en a aucun, on garde le
+// premier palier utile et on le dit (compromis).
+
+export interface CibleMatiere {
+  cle: string;
+  nom: string;
+  coefficient: number;
+  /** Niveau à l'examen (échelle de l'examen, ajustements compris). */
+  niveau: number;
+  /** Note à viser à l'examen. */
+  cible: number;
+  /** Écart en « bons jours » : 1 = une note qu'il atteint environ une fois sur six. */
+  effort: number;
+  /** Points pondérés que la matière apporte au palier (coefficient × points gagnés). */
+  apport: number;
+}
+
+export interface Palier {
+  nom: string;
+  seuil: number;
+  /** Chances actuelles de l'atteindre (examens simulés). */
+  chances: number;
+  atteignable: boolean;
+  /** Vide si la moyenne attendue l'atteint déjà ; hors de portée : le meilleur chemin possible. */
+  chemin: CibleMatiere[];
+}
+
+export interface Objectif {
+  paliers: Palier[];
+  /** Index du palier conseillé dans `paliers`. */
+  vise: number;
+  /** Aucun palier n'est atteignable : c'est un compromis. */
+  compromis: boolean;
+  /** Moyenne au mieux de ses bons jours dans toutes les matières. */
+  moyenneMax: number;
+}
+
+/** Part des fois où l'élève atteint une note située `effort` écarts-types au-dessus de son niveau. */
+export const frequenceAtteinte = (effort: number): number => 1 - phi(effort);
+
+/** Quantile de la loi normale : z tel que P(Z > z) = q (bissection). */
+const zAuDessus = (q: number): number => {
+  let bas = -6, haut = 6;
+  for (let i = 0; i < 60; i++) { const m = (bas + haut) / 2; if (phi(m) < 1 - q) bas = m; else haut = m; }
+  return (bas + haut) / 2;
+};
+
+/** Dispersion de l'élève dans une matière : la sienne, ramenée vers sa dispersion générale. */
+const dispersionMatiere = (m: MatiereObservee, ecole: ParametresEcole, regularite: number): number => {
+  const r = resumer(m.observations, ecole.bruit);
+  if (!r || r.n < 2 || !Number.isFinite(ecole.forceRegularite)) return regularite;
+  const ss = m.observations.reduce((s, o) => s + (o.valeur - r.moyenne) ** 2 / ecole.bruit[o.type], 0);
+  const nu = ecole.forceRegularite;
+  return Math.min(4, Math.max(0.25, (nu * regularite + ss) / (nu + r.n - 1)));
+};
+
+interface MatiereChemin { cle: string; nom: string; c: number; mu: number; d: number; sd: number; max: number }
+
+/**
+ * Le chemin le plus probable vers une moyenne pondérée `seuil` : l'écart de
+ * chaque matière est proportionnel à c·d, et aucune note ne dépasse son
+ * plafond (ce que l'élève atteint au mieux de ses bons jours, et 20). Une
+ * matière qui touche son plafond y reste ; le reste se partage entre les
+ * autres. Pas assez de place sous les plafonds : palier hors de portée, et le
+ * chemin rendu est le meilleur possible (toutes les matières au plafond).
+ */
+const chemin = (m: MatiereChemin[], seuil: number): { faisable: boolean; cibles: CibleMatiere[] } => {
+  const C = m.reduce((s, x) => s + x.c, 0);
+  const manque = C * seuil - m.reduce((s, x) => s + x.c * x.mu, 0);
+  const sortie = (delta: (x: MatiereChemin) => number) => m.map(x => {
+    const dx = Math.max(0, delta(x));
+    return { cle: x.cle, nom: x.nom, coefficient: x.c, niveau: x.mu, cible: x.mu + dx, effort: dx / x.sd, apport: x.c * dx };
+  });
+  if (manque <= 0) return { faisable: true, cibles: [] };
+  const auPlafond = new Set<string>();
+  for (let tour = 0; tour <= m.length; tour++) {
+    const libres = m.filter(x => !auPlafond.has(x.cle));
+    const reste = manque - m.filter(x => auPlafond.has(x.cle)).reduce((s, x) => s + x.c * (x.max - x.mu), 0);
+    if (reste <= 1e-9) break;
+    const den = libres.reduce((s, x) => s + x.c * x.c * x.d, 0);
+    if (!libres.length || den <= 0) return { faisable: false, cibles: sortie(x => x.max - x.mu) };
+    const depasse = libres.filter(x => x.mu + x.c * x.d * reste / den > x.max);
+    if (!depasse.length) {
+      return { faisable: true, cibles: sortie(x => (auPlafond.has(x.cle) ? x.max - x.mu : x.c * x.d * reste / den)) };
+    }
+    depasse.forEach(x => auPlafond.add(x.cle));
+  }
+  return { faisable: false, cibles: sortie(x => x.max - x.mu) };
+};
+
+const recommander = (
+  e: EleveObserve, niveaux: NiveauMatiere[], ecole: ParametresEcole, p: ParametresEcole, regularite: number, r: ReglagesPrevision,
+  o: { mentions: boolean; ajustement?: AjustementPrevision; sims: Float64Array },
+): Objectif | null => {
+  const dec = o.ajustement?.decalage ?? 0;
+  const ech = o.ajustement?.echelle ?? 1;
+  const zMax = zAuDessus(r.frequenceAtteignable);
+  const phiJour = ech * ech * p.formeDuJour;
+  const parCle = new Map(e.matieres.map(m => [m.cle, m]));
+  const m: MatiereChemin[] = niveaux.filter(n => n.coefficient > 0).map(n => {
+    const g = dispersionMatiere(parCle.get(n.cle)!, ecole, regularite);
+    const mu = Math.min(20, Math.max(0, n.moyenne + dec));
+    const d = ech * ech * (n.variance + ecole.bruit.composition * g);
+    // Une note isolée varie aussi avec la forme du jour : c'est sur elle qu'on juge « 1 fois sur 6 ».
+    const sd = Math.sqrt(d + phiJour);
+    return { cle: n.cle, nom: n.nom, c: n.coefficient, mu, d, sd, max: Math.max(mu, Math.min(20, mu + zMax * sd)) };
+  });
+  if (!m.length) return null;
+  const C = m.reduce((s, x) => s + x.c, 0);
+  const moyenneMax = m.reduce((s, x) => s + x.c * x.max, 0) / C;
+
+  const liste: { nom: string; seuil: number }[] = [];
+  if (r.seuilSecondTour !== null) liste.push({ nom: 'Aller au second tour', seuil: r.seuilSecondTour });
+  liste.push({ nom: 'Admis au premier tour', seuil: r.seuilAdmission });
+  if (o.mentions) for (const [nom, seuil] of [['Mention Assez Bien', 12], ['Mention Bien', 14], ['Mention Très Bien', 16]] as const) {
+    if (seuil > r.seuilAdmission) liste.push({ nom, seuil });
+  }
+  const paliers: Palier[] = liste.map(({ nom, seuil }) => {
+    const ch = chemin(m, seuil);
+    return { nom, seuil, chances: part(o.sims, v => v >= seuil), atteignable: ch.faisable, chemin: ch.cibles };
+  });
+  const atteignables = paliers.map((x, i) => (x.atteignable ? i : -1)).filter(i => i >= 0);
+  if (atteignables.length) return { paliers, vise: atteignables[atteignables.length - 1], compromis: false, moyenneMax };
+  // Compromis : le premier palier qui compte, avec le meilleur chemin possible.
+  return { paliers, vise: 0, compromis: true, moyenneMax };
 };
 
 // ─── Classe et session ──────────────────────────────────────────────────────

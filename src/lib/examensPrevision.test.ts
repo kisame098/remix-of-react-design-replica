@@ -189,3 +189,60 @@ describe('prévision — échelle de l\'examen et régularité', () => {
     expect(x).toBeLessThan(0);
   });
 });
+describe('prévision — objectif conseillé et chemin', () => {
+  const coefs: Record<string, number> = { SVT: 6, PC: 6, Maths: 5, Francais: 3, Anglais: 2, Philo: 2 };
+  // Deux semestres : deux devoirs et une composition, écarts propres à chaque élève.
+  const el = (id: string, niv: Record<string, number>, e = [-1.5, 1, -1, 1]): EleveObserve => ({
+    id, classId: 'ts2', matieres: Object.entries(niv).map(([cle, n]) => ({
+      cle, nom: cle, coefficient: coefs[cle], anterieures: [],
+      observations: [0, 1].flatMap(s => [
+        { valeur: n + e[0], type: 'devoir' as const, t: s + 0.1 }, { valeur: n + e[1], type: 'devoir' as const, t: s + 0.2 },
+        { valeur: n + (s ? e[3] : e[2]), type: 'composition' as const, t: s + 0.8 },
+      ]).map(o => ({ ...o, valeur: Math.max(0, Math.min(20, o.valeur)) })),
+    })),
+  });
+  const classe = Array.from({ length: 30 }, (_, i) => el(`c${i}`,
+    Object.fromEntries(Object.keys(coefs).map((k, j) => [k, 6 + ((i * (j + 3)) % 11)])), i % 4 === 0 ? [-4, 3, -2, 2] : [-1.5, 1, -1, 1]));
+  const p = estimerParametres(classe);
+  const prev = (x: EleveObserve) => preverEleve(x, p, R, { mentions: true, anneesFournies: 0 });
+
+  it('on vise le plus haut palier atteignable, et chaque note visée est une note de ses bons jours', () => {
+    const o = prev(el('k', { SVT: 15.5, PC: 14.5, Maths: 11, Francais: 6, Anglais: 6.5, Philo: 15 })).objectif!;
+    const vise = o.paliers[o.vise];
+    expect(o.compromis).toBe(false);
+    expect(vise.atteignable).toBe(true);
+    expect(o.paliers.slice(o.vise + 1).every(x => !x.atteignable)).toBe(true);
+    // « 1 fois sur 6 » ≈ 0,97 écart-type au plus.
+    expect(vise.chemin.every(c => c.effort <= 0.98)).toBe(true);
+  });
+
+  it('jamais « vise 18 » à qui n\'approche pas 18 ; un élève à 15-17 régulier peut viser haut', () => {
+    const fort = prev(el('f', { SVT: 16, PC: 16.5, Maths: 16, Francais: 15, Anglais: 16, Philo: 15.5 })).objectif!;
+    expect(fort.paliers[fort.vise].nom).toBe('Mention Très Bien');
+    const moyen = prev(el('m', { SVT: 11, PC: 11, Maths: 10, Francais: 11, Anglais: 12, Philo: 11 })).objectif!;
+    expect(moyen.paliers.find(x => x.nom === 'Mention Très Bien')!.atteignable).toBe(false);
+    for (const c of moyen.paliers[moyen.vise].chemin) expect(c.cible).toBeLessThan(15);
+  });
+
+  it('l\'effort va d\'abord aux gros coefficients, sans dépasser les bons jours de l\'élève', () => {
+    const o = prev(el('k2', { SVT: 12, PC: 12, Maths: 12, Francais: 12, Anglais: 12, Philo: 12 })).objectif!;
+    const ch = o.paliers[o.vise].chemin;
+    const de = (cle: string) => ch.find(c => c.cle === cle)!;
+    if (ch.length) expect(de('SVT').cible - de('SVT').niveau).toBeGreaterThanOrEqual(de('Philo').cible - de('Philo').niveau - 1e-9);
+  });
+
+  it('aucun palier à portée : compromis, avec la meilleure moyenne réaliste', () => {
+    const o = prev(el('z', { SVT: 3, PC: 3, Maths: 2, Francais: 4, Anglais: 4, Philo: 3 })).objectif!;
+    expect(o.compromis).toBe(true);
+    expect(o.moyenneMax).toBeLessThan(10);
+    expect(o.paliers[o.vise].nom).toBe('Admis au premier tour');
+  });
+
+  it('les années passées sont ramenées au niveau de la Terminale (écart mesuré dans l\'école)', () => {
+    const avecPasse = classe.map(e => ({ ...e, matieres: e.matieres.map(m => ({ ...m, anterieures: [moyenneDe(m.observations.map(x => x.valeur)) + 2] })) }));
+    const q = estimerParametres(avecPasse);
+    expect(q.echelle.passees[0]).toBeLessThan(-1.5);
+  });
+});
+
+const moyenneDe = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;

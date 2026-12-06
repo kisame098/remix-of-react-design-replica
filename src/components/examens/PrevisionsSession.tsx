@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronRight, Info, Loader2, Search, Settings2,
-  Landmark, ShieldAlert, TrendingUp, Users,
+  Landmark, ShieldAlert, Target, TrendingUp, Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
@@ -10,7 +10,7 @@ import { calibrer, type Calibration } from '@/lib/examensResultats';
 import { LIBELLE_EXAMEN, NIVEAU_EXAMEN, formatNote } from '@/lib/examens';
 import {
   LIBELLE_RISQUE, assezDeNotes, decalagePourTaux, disciplinesDeLaClasse, distributionBrute, estimerParametres, preverEleve,
-  tauxAttendu, tauxPourDecalage, type NiveauRisque, type ParametresEcole, type PrevisionEleve, type ReglagesPrevision,
+  frequenceAtteinte, tauxAttendu, tauxPourDecalage, type NiveauRisque, type Objectif, type ParametresEcole, type PrevisionEleve, type ReglagesPrevision,
 } from '@/lib/examensPrevision';
 import { observerEleve, periodesComptees } from '@/lib/examensPrevisionDonnees';
 import { TAUX_NATIONAL, TAUX_SERIE_BAC, normaliserSerie, repereNational, tauxVise, type RepereNational } from '@/lib/examensReperesNationaux';
@@ -410,7 +410,6 @@ const FichePrevision = ({ ligne, onFermer, session, reglages }: {
   if (!ligne) return null;
   const p = ligne.prevision;
   const S = p.niveau ? STYLE_RISQUE[p.niveau] : null;
-  const utiles = p.renforts.filter(r => r.pApres - r.pAvant >= 0.01).slice(0, 3);
   return (
     <Dialog open onOpenChange={o => !o && onFermer()}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -457,17 +456,7 @@ const FichePrevision = ({ ligne, onFermer, session, reglages }: {
           </p>
         )}
 
-        {p.suffisant && utiles.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-sm font-semibold">Matières à renforcer</p>
-            {utiles.map(r => (
-              <div key={r.cle} className="rounded-lg border-l-4 border-primary bg-primary/5 px-3 py-2 text-sm">
-                <strong>{r.nom}</strong> (coef. {r.coefficient}) : {formatNote(r.moyenne)} de niveau estimé,
-                {' '}+2 points font passer ses chances de <strong>{pct(r.pAvant)}</strong> à <strong>{pct(r.pApres)}</strong>.
-              </div>
-            ))}
-          </div>
-        )}
+        {p.objectif && <ObjectifEleve objectif={p.objectif} />}
 
         <div>
           <p className="text-sm font-semibold mb-2">Niveau estimé par matière</p>
@@ -502,6 +491,76 @@ const FichePrevision = ({ ligne, onFermer, session, reglages }: {
   );
 };
 
+/** « Atteinte 1 fois sur 3 », « la plupart du temps »… : ce que l'effort demandé représente pour l'élève. */
+const libelleEffort = (effort: number): string => {
+  const f = frequenceAtteinte(effort);
+  if (f >= 0.5) return 'son niveau actuel';
+  const n = Math.round(1 / f);
+  return n > 50 ? 'presque jamais atteinte' : `atteinte 1 fois sur ${n}`;
+};
+
+/** Le palier à viser, les autres paliers, et le chemin : la note à viser dans chaque matière. */
+const ObjectifEleve = ({ objectif }: { objectif: Objectif }) => {
+  const vise = objectif.paliers[objectif.vise];
+  const chemin = [...vise.chemin].sort((a, b) => b.apport - a.apport);
+  const priorites = new Set(chemin.filter(x => x.cible - x.niveau >= 0.25).slice(0, 3).map(x => x.cle));
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <Target className="h-4 w-4 text-primary" />
+        <p className="text-sm font-semibold">Objectif : {vise.nom} ({formatNote(vise.seuil)} de moyenne)</p>
+        <Badge variant="outline" className="font-normal">chances actuelles {pct(vise.chances)}</Badge>
+      </div>
+
+      {objectif.compromis && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Même au mieux de ses bons jours dans toutes les matières, sa moyenne serait de {formatNote(objectif.moyenneMax)} :
+          {' '}ce palier demande plus que ce que ses notes montrent. Les notes ci-dessous sont le maximum réaliste ; il faut aussi viser le second tour.
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        {objectif.paliers.map((x, i) => (
+          <Badge key={x.nom} variant={i === objectif.vise ? 'default' : 'secondary'} className="font-normal">
+            {x.nom} · {pct(x.chances)}{!x.atteignable && i !== objectif.vise ? ' · hors de portée' : ''}
+          </Badge>
+        ))}
+      </div>
+
+      {chemin.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Sa moyenne attendue atteint déjà ce palier : garder son niveau dans chaque matière.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Matière</TableHead>
+              <TableHead className="text-center">Coef.</TableHead>
+              <TableHead className="text-center">Niveau</TableHead>
+              <TableHead className="text-center">À viser</TableHead>
+              <TableHead>Cette note est</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {chemin.map(x => (
+              <TableRow key={x.cle} className={priorites.has(x.cle) ? 'bg-primary/5' : undefined}>
+                <TableCell className="text-sm">{priorites.has(x.cle) ? <strong>{x.nom}</strong> : x.nom}</TableCell>
+                <TableCell className="text-center text-sm">{x.coefficient}</TableCell>
+                <TableCell className="text-center text-sm">{formatNote(x.niveau)}</TableCell>
+                <TableCell className="text-center text-sm font-semibold">{formatNote(x.cible)}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{libelleEffort(x.effort)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <p className="text-[11px] text-muted-foreground">
+        Le chemin le plus probable vers ce palier, d'après ses notes : chaque note visée est une note qu'il atteint déjà au moins de temps en temps.
+        En gras, les matières qui apportent le plus.
+      </p>
+    </div>
+  );
+};
+
 /** Réglages de la prévision, dans le module. */
 const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
   ouvert: boolean; onFermer: () => void; session: SessionExamen; donnees: DonneesSession;
@@ -515,6 +574,7 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
     seuilBonneVoie: String(Math.round(r.seuilBonneVoie * 100)),
     partFaibleSignalee: String(Math.round(r.partFaibleSignalee * 100)),
     poidsNational: String(Math.round(r.poidsNational * 100)),
+    foisSur: String(Math.round(1 / r.frequenceAtteignable)),
   });
   const [b, setB] = useState(initial);
   const [enCours, setEnCours] = useState(false);
@@ -541,6 +601,7 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
       seuilBonneVoie: nombre(b.seuilBonneVoie) / 100,
       partFaibleSignalee: nombre(b.partFaibleSignalee) / 100,
       poidsNational: nombre(b.poidsNational) / 100,
+      frequenceAtteignable: 1 / nombre(b.foisSur),
     };
     const erreurs: string[] = [];
     if (!(v.seuilAdmission > 0 && v.seuilAdmission <= 20)) erreurs.push('La moyenne d\'admission doit être entre 0 et 20.');
@@ -549,6 +610,7 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
     if (!(v.seuilDanger >= 0 && v.seuilBonneVoie <= 1 && v.seuilDanger <= v.seuilBonneVoie)) erreurs.push('« En danger » doit être sous « En bonne voie », entre 0 et 100 %.');
     if (!(v.partFaibleSignalee > 0 && v.partFaibleSignalee <= 1)) erreurs.push('La part d\'élèves faibles doit être entre 1 et 100 %.');
     if (!(v.poidsNational >= 0 && v.poidsNational <= 1)) erreurs.push('Le poids du taux national doit être entre 0 et 100 %.');
+    if (!(nombre(b.foisSur) >= 2 && nombre(b.foisSur) <= 100)) erreurs.push('« Atteignable » : entre 1 fois sur 2 et 1 fois sur 100.');
     if (erreurs.length) { toast({ title: 'Réglages incorrects', description: erreurs.join(' '), variant: 'destructive' }); return; }
     setEnCours(true);
     try {
@@ -574,6 +636,7 @@ const ReglagesDialog = ({ ouvert, onFermer, session, donnees }: {
           {champ('partFaibleSignalee', 'Matière signalée au-delà de', 'Part des élèves sous 10 dans la matière.', '%')}
           {champ('seuilDanger', '« En danger » sous', 'Chances d\'être admis.', '%')}
           {champ('seuilBonneVoie', '« En bonne voie » au-dessus de', 'Entre les deux : « À surveiller ».', '%')}
+          {champ('foisSur', 'Note atteignable si atteinte 1 fois sur', 'Pour l\'objectif conseillé : on ne vise que des notes que l\'élève atteint déjà au moins aussi souvent.', '')}
           {champ('poidsNational', 'Poids du taux national', 'Part du taux national de la série dans le taux prévu. Divisée par 2, 3… après 1, 2… sessions de résultats de l\'école. 0 = ignoré.', '%')}
         </div>
         <TauxNationaux type={session.type} />

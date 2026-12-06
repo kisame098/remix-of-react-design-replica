@@ -389,6 +389,12 @@ les disciplines selon **ce qu'un progrès rapporterait vraiment à l'élève** :
 Une discipline faible mais à petit coefficient passe donc après une
 discipline moyenne à gros coefficient.
 
+**Remplacé en décembre 2026 : objectif conseillé et chemin.** La fiche ne dit plus « +2 points dans telle matière » (qui favorisait toujours les gros coefficients, même là où l'élève est déjà bon). Pour chaque palier (second tour si réglé, admis, Assez Bien, Bien, Très Bien) :
+
+- le *plafond* de chaque matière = la note que l'élève atteint au moins une fois sur six d'après ses notes de l'année (et les années passées ramenées au niveau de la Terminale : écart 2nde/1ère → Terminale mesuré dans l'école) ; réglable (« 1 fois sur N ») ;
+- le *chemin* = espérance conditionnelle des niveaux sachant que la moyenne pondérée atteint le palier : écart de la matière ∝ coefficient × variance propre de l'élève dans la matière, sans dépasser les plafonds (remplissage par paliers) ;
+- on *vise* le plus haut palier dont le chemin tient sous les plafonds ; aucun : compromis (premier palier, chemin au maximum réaliste, moyenne maximale affichée).
+
 ### 5.5 Les matières qui mettent la classe en danger
 
 Pour chaque classe et chaque discipline :
