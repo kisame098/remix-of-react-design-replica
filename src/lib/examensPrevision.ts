@@ -13,6 +13,15 @@ import { computeBacMention } from '@/lib/bacMention';
 //   classe, beaucoup de notes → les notes de l'élève décident). Une tendance
 //   (pente) est estimée puis ramenée vers zéro selon sa précision. Les années
 //   passées, si elles sont fournies, pèsent pour une part réglable.
+//   Avant tout, les notes sont ramenées à l'échelle de l'examen : l'écart
+//   moyen entre devoirs et compositions (et, s'il y a des examens blancs,
+//   entre compositions et examens blancs) est MESURÉ dans l'école et retiré —
+//   les devoirs, où l'on se rattrape, ne gonflent plus le niveau.
+// Régularité — chaque élève a sa propre dispersion : un élève à 14, 15,5,
+//   16, 17 et un élève à 19, 11, 20, 7, 13 n'ont pas les mêmes chances pour
+//   une même moyenne. Sa dispersion est mesurée sur ses notes puis ramenée
+//   vers celle de l'école (d'autant moins qu'il a de notes) ; elle élargit
+//   son incertitude et l'aléa de son jour d'examen.
 // Couche 2 — le jour de l'examen : une « forme du jour » commune à toutes les
 //   épreuves d'un élève (mesurée sur l'école : covariance des écarts d'un
 //   même élève entre matières d'une même composition), plus un aléa par
@@ -23,6 +32,10 @@ import { computeBacMention } from '@/lib/bacMention';
 // Couche 4 — calibration sur les résultats officiels (examensResultats.ts) :
 //   l'écart école/examen et la dispersion, appris des sessions passées,
 //   ajustent les examens simulés.
+// Couche 5 — repère national (examensReperesNationaux.ts) : le taux de
+//   réussite de la série au niveau national tire le taux prévu de l'école
+//   vers lui, pour une part réglable, d'autant moins que l'école a déjà des
+//   résultats officiels à elle.
 //
 // C'est une ESTIMATION, une aide au suivi — jamais une décision.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -65,6 +78,8 @@ export interface ReglagesPrevision {
   seuilBonneVoie: number;
   /** Une discipline est signalée quand plus que cette part de la classe est sous 10. */
   partFaibleSignalee: number;
+  /** Part du repère national (taux de la série) dans le taux prévu, 0 = ignoré. */
+  poidsNational: number;
 }
 
 /**
@@ -81,6 +96,7 @@ export const REGLAGES_PREVISION_DEFAUT: ReglagesPrevision = {
   seuilDanger: 0.4,
   seuilBonneVoie: 0.7,
   partFaibleSignalee: 0.4,
+  poidsNational: 0.5,
 };
 
 const nombreEntre = (v: unknown, min: number, max: number): number | undefined =>
@@ -96,6 +112,7 @@ export const lireReglagesPrevision = (v: unknown): ReglagesPrevision => {
     seuilDanger: nombreEntre(o.seuilDanger, 0, 1) ?? d.seuilDanger,
     seuilBonneVoie: nombreEntre(o.seuilBonneVoie, 0, 1) ?? d.seuilBonneVoie,
     partFaibleSignalee: nombreEntre(o.partFaibleSignalee, 0, 1) ?? d.partFaibleSignalee,
+    poidsNational: nombreEntre(o.poidsNational, 0, 1) ?? d.poidsNational,
   };
   if (r.seuilSecondTour !== null && r.seuilSecondTour >= r.seuilAdmission) r.seuilSecondTour = null;
   if (r.seuilBonneVoie < r.seuilDanger) r.seuilBonneVoie = r.seuilDanger;
@@ -113,6 +130,10 @@ export interface ParametresEcole {
   variancePente: number;
   /** Variance de la forme du jour, commune aux épreuves d'un élève. */
   formeDuJour: number;
+  /** Points ajoutés à chaque type de note pour la ramener à l'échelle de l'examen (mesurés). */
+  echelle: { devoir: number; composition: number; blanc: number; annuelle: number; reference: 'blanc' | 'composition' };
+  /** Dispersion propre de chaque élève, rapportée à celle de l'école (1 = habituelle). */
+  regularite: Map<string, number>;
 }
 
 /** Plancher numérique d'une variance (0,5 point d'écart-type) : évite une division par zéro. */
@@ -222,13 +243,114 @@ const mesurerFormeDuJour = (eleves: EleveObserve[], bruit: Record<TypeNote, numb
   return paires >= 20 ? Math.max(0, somme / paires) : 0;
 };
 
-export const estimerParametres = (eleves: EleveObserve[]): ParametresEcole => {
+/** Il faut au moins ce nombre de paires pour mesurer un écart entre types de notes. */
+const PAIRES_MIN = 20;
+
+/**
+ * Écart moyen entre types de notes, chez un même élève et dans une même
+ * matière : devoirs d'une période − composition de cette période ; examens
+ * blancs − compositions. Les notes sont ramenées à l'échelle de l'examen
+ * blanc s'il y en a assez, sinon à celle de la composition.
+ */
+const mesurerEchelle = (eleves: EleveObserve[]): ParametresEcole['echelle'] => {
+  const devoirs: number[] = [], blancs: number[] = [];
+  for (const e of eleves) for (const m of e.matieres) {
+    const parPeriode = new Map<number, { d: number[]; c: number[] }>();
+    for (const o of m.observations) {
+      if (o.type === 'blanc') continue;
+      const k = Math.floor(o.t);
+      const g = parPeriode.get(k) ?? { d: [], c: [] };
+      (o.type === 'devoir' ? g.d : g.c).push(o.valeur);
+      parPeriode.set(k, g);
+    }
+    for (const g of parPeriode.values()) if (g.d.length && g.c.length) devoirs.push(moyenne(g.d) - moyenne(g.c));
+    const b = m.observations.filter(o => o.type === 'blanc').map(o => o.valeur);
+    const c = m.observations.filter(o => o.type === 'composition').map(o => o.valeur);
+    if (b.length && c.length) blancs.push(moyenne(b) - moyenne(c));
+  }
+  const devoirSurCompo = devoirs.length >= PAIRES_MIN ? moyenne(devoirs) : 0;
+  const blancSurCompo = blancs.length >= PAIRES_MIN ? moyenne(blancs) : null;
+  const versCompo = { devoir: -devoirSurCompo, composition: 0 };
+  const plus = blancSurCompo ?? 0;
+  const devoir = versCompo.devoir + plus, composition = plus;
+  return {
+    devoir, composition, blanc: 0,
+    // Une moyenne annuelle mêle devoirs et compositions à parts égales.
+    annuelle: (devoir + composition) / 2,
+    reference: blancSurCompo === null ? 'composition' : 'blanc',
+  };
+};
+
+/** Les notes d'un élève, ramenées à l'échelle de l'examen. */
+const versEchelle = (e: EleveObserve, x: ParametresEcole['echelle']): EleveObserve => ({
+  ...e,
+  matieres: e.matieres.map(m => ({
+    ...m,
+    observations: m.observations.map(o => ({ ...o, valeur: Math.min(20, Math.max(0, o.valeur + x[o.type])) })),
+    anterieures: m.anterieures.map(v => Math.min(20, Math.max(0, v + x.annuelle))),
+  })),
+});
+
+/** Dispersion d'un élève : somme des écarts réduits au carré et degrés de liberté. */
+const dispersionEleve = (e: EleveObserve, bruit: Record<TypeNote, number>) => {
+  let ss = 0, ddl = 0;
+  for (const m of e.matieres) {
+    const r = resumer(m.observations, bruit);
+    if (!r || r.n < 2) continue;
+    for (const o of m.observations) ss += (o.valeur - r.moyenne) ** 2 / bruit[o.type];
+    ddl += r.n - 1;
+  }
+  return { ss, ddl };
+};
+
+/**
+ * Régularité de chaque élève, en bayésien empirique : sa dispersion propre
+ * (rapportée à celle de toute l'école) est ramenée vers 1, d'autant plus
+ * qu'il a peu de notes. La force du rappel vient de l'école elle-même : de
+ * combien les élèves diffèrent VRAIMENT, une fois retiré le hasard des notes.
+ */
+const mesurerRegularite = (eleves: EleveObserve[], bruit: Record<TypeNote, number>): Map<string, number> => {
+  const d = eleves.map(e => ({ id: e.id, ...dispersionEleve(e, bruit) })).filter(x => x.ddl >= 2);
+  const sortie = new Map<string, number>();
+  if (d.length < 10) return sortie;
+  const commun = d.reduce((s, x) => s + x.ss, 0) / d.reduce((s, x) => s + x.ddl, 0);
+  if (!(commun > 0)) return sortie;
+  const f = d.map(x => x.ss / x.ddl / commun);
+  const mu = moyenne(f);
+  const dispersion = f.reduce((s, v) => s + (v - mu) ** 2, 0) / (f.length - 1);
+  // Variance réelle des régularités = dispersion observée − hasard (≈ 2 / ddl).
+  const tau2 = dispersion - moyenne(d.map(x => 2 / x.ddl));
+  if (!(tau2 > 0)) return sortie;
+  // Loi a priori inverse-khi² de moyenne 1 et de variance tau2 : nu0 = 4 + 2 / tau2.
+  const nu0 = 4 + 2 / tau2;
+  d.forEach((x, i) => {
+    const v = (nu0 - 2 + x.ddl * f[i]) / (nu0 + x.ddl - 2);
+    sortie.set(x.id, Math.min(4, Math.max(0.25, v)));
+  });
+  return sortie;
+};
+
+export const estimerParametres = (bruts: EleveObserve[]): ParametresEcole => {
+  const echelle = mesurerEchelle(bruts);
+  const eleves = bruts.map(e => versEchelle(e, echelle));
   const bruit = mesurerBruit(eleves);
   return {
     bruit,
     aPriori: mesurerAPriori(eleves, bruit),
     variancePente: mesurerVariancePente(eleves, bruit),
     formeDuJour: mesurerFormeDuJour(eleves, bruit),
+    echelle,
+    regularite: mesurerRegularite(eleves, bruit),
+  };
+};
+
+/** Les paramètres de l'école, à la dispersion de cet élève. */
+const pourEleve = (p: ParametresEcole, id: string): { p: ParametresEcole; regularite: number } => {
+  const f = p.regularite.get(id) ?? 1;
+  if (f === 1) return { p, regularite: 1 };
+  return {
+    p: { ...p, bruit: { devoir: p.bruit.devoir * f, composition: p.bruit.composition * f, blanc: p.bruit.blanc * f }, formeDuJour: p.formeDuJour * f },
+    regularite: f,
   };
 };
 
@@ -382,6 +504,8 @@ export interface PrevisionEleve {
   pPrecedente: number | null;
   /** Moyenne et écart-type des examens simulés AVANT ajustement : ce que la calibration réutilise. */
   brut: { moyenne: number; ecart: number };
+  /** Dispersion propre de l'élève rapportée à celle de l'école (1 = habituelle). */
+  regularite: number;
 }
 
 export const SIMULATIONS = 10_000;
@@ -390,9 +514,11 @@ export const SIMULATIONS_COMPARAISON = 2_000;
 export const BONUS_RENFORT = 2;
 
 export const preverEleve = (
-  e: EleveObserve, p: ParametresEcole, r: ReglagesPrevision,
+  brut0: EleveObserve, ecole: ParametresEcole, r: ReglagesPrevision,
   o: { mentions: boolean; anneesFournies: number; ajustement?: AjustementPrevision },
 ): PrevisionEleve => {
+  const e = versEchelle(brut0, ecole.echelle);
+  const { p, regularite } = pourEleve(ecole, e.id);
   const matieres = e.matieres.filter(m => m.coefficient > 0).map(m => niveauMatiere(e.classId, m, p, r));
   const seed = graine(e.id);
   const brutes = simuler(matieres, p, seed, SIMULATIONS);
@@ -454,7 +580,45 @@ export const preverEleve = (
     },
     pPrecedente,
     brut,
+    regularite,
   };
+};
+
+/**
+ * Moyenne et écart-type des examens simulés d'un élève, avant tout
+ * ajustement, sur 2 000 tirages : de quoi viser le repère national sans
+ * refaire tout le calcul.
+ */
+export const distributionBrute = (brut0: EleveObserve, ecole: ParametresEcole, r: ReglagesPrevision): { moyenne: number; ecart: number } => {
+  const e = versEchelle(brut0, ecole.echelle);
+  const { p } = pourEleve(ecole, e.id);
+  const x = simuler(e.matieres.filter(m => m.coefficient > 0).map(m => niveauMatiere(e.classId, m, p, r)), p, graine(e.id), SIMULATIONS_COMPARAISON);
+  const mu = x.reduce((s, v) => s + v, 0) / (x.length || 1);
+  const v = x.reduce((s, y) => s + (y - mu) ** 2, 0) / Math.max(1, x.length - 1);
+  return { moyenne: mu, ecart: Math.sqrt(v) };
+};
+
+/** Fonction de répartition de la loi normale (Abramowitz et Stegun 26.2.17). */
+const phi = (z: number): number => {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989422804014327 * Math.exp(-z * z / 2);
+  const q = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return z >= 0 ? 1 - q : q;
+};
+
+/** Taux d'admis d'un groupe pour un décalage donné (lois normales). */
+export const tauxPourDecalage = (dists: { moyenne: number; ecart: number }[], seuil: number, decalage: number): number =>
+  dists.length ? dists.reduce((s, d) => s + phi((d.moyenne + decalage - seuil) / Math.max(0.05, d.ecart)), 0) / dists.length : 0;
+
+/** Le décalage (en points, entre −8 et +8) qui donne au groupe le taux visé. */
+export const decalagePourTaux = (dists: { moyenne: number; ecart: number }[], seuil: number, vise: number): number => {
+  if (!dists.length) return 0;
+  let bas = -8, haut = 8;
+  for (let i = 0; i < 50; i++) {
+    const milieu = (bas + haut) / 2;
+    if (tauxPourDecalage(dists, seuil, milieu) < vise) bas = milieu; else haut = milieu;
+  }
+  return (bas + haut) / 2;
 };
 
 // ─── Classe et session ──────────────────────────────────────────────────────
