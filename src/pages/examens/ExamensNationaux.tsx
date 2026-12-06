@@ -86,8 +86,8 @@ const ExamensNationaux = () => {
         <Card className="border-dashed">
           <CardContent className="py-16 text-center">
             <FileCheck2 className="w-14 h-14 mx-auto mb-4 text-muted-foreground/50" />
-            <h3 className="text-lg font-semibold text-foreground mb-2">Bientôt disponible</h3>
-            <p className="text-muted-foreground">Le module Examens (Bac, BFEM) est en essai auprès de quelques écoles.</p>
+            <h3 className="text-lg font-semibold text-foreground mb-2">Réservé aux écoles du secondaire</h3>
+            <p className="text-muted-foreground">Le module Examens (Bac, BFEM) concerne les collèges et lycées. Les écoles de formation ont leur propre module Examens.</p>
           </CardContent>
         </Card>
       </div>

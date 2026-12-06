@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import {
   menuPourMode, modeDeLEcole, estFormationPro, RUBRIQUES_FORMATION_PRO, URLS_CLASSIQUES_MASQUEES,
   urlMenuActive,
+  accesExamensNationaux, RUBRIQUE_EXAMENS_NATIONAUX,
 } from './modeGestion';
 import { ALL_PERMISSION_KEYS } from './permissions';
 
@@ -125,5 +126,15 @@ describe('rubrique Financements (3FPT…)', () => {
     expect(menu[i - 1].url).toBe('/formation/documents');
     expect(menu[i]).toMatchObject({ groupe: 'formation_pro', permission: 'financements' });
     expect(ALL_PERMISSION_KEYS).toContain('financements');
+  });
+});
+
+describe('Examens (Bac, BFEM) : ouvert à toutes les écoles du secondaire', () => {
+  it('toute école en mode classique y a accès, bêta ou non ; pas le mode formation', () => {
+    expect(accesExamensNationaux({ management_mode: 'classique' })).toBe(true);
+    expect(accesExamensNationaux({ management_mode: null })).toBe(true);
+    expect(accesExamensNationaux({ management_mode: 'formation_pro' })).toBe(false);
+    expect(accesExamensNationaux(null)).toBe(false);
+    expect(RUBRIQUE_EXAMENS_NATIONAUX.beta).toBeUndefined();
   });
 });
