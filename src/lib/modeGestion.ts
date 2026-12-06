@@ -59,7 +59,7 @@ const IDENTIFIANTS: ItemMenu = { title: 'Gestion Identifiants', url: '/identifia
 /** Modèles HTML de l'école (certificats, attestations…) — mode classique seulement : la formation pro a sa propre rubrique Documents. */
 const DOCUMENTS_ECOLE: ItemMenu = { title: 'Documents', url: '/documents', icon: 'documents', permission: 'students' };
 /** Bac et BFEM : candidats, dossiers scolaires (docs/examens_nationaux_cahier_des_charges.md). Écoles bêta-testeuses. */
-export const RUBRIQUE_EXAMENS_NATIONAUX: ItemMenu = { title: 'Examens (Bac, BFEM)', url: '/examens', icon: 'examens', permission: 'examens', beta: true };
+export const RUBRIQUE_EXAMENS_NATIONAUX: ItemMenu = { title: 'Examens (Bac, BFEM)', url: '/examens', icon: 'examens', permission: 'examens' };
 
 /**
  * Rubriques propres au mode formation professionnelle. Pour l'instant, chacune
@@ -101,9 +101,9 @@ export const RUBRIQUE_FINANCEMENTS: ItemMenu = {
 export const accesSiteWeb = (school: object | null | undefined, accountRole: string | null | undefined): boolean =>
   !!school && accountRole === 'admin';
 
-/** Examens nationaux : écoles bêta-testeuses, mode classique (le mode formation a son propre module Examens). */
-export const accesExamensNationaux = (school: { beta_testeur?: boolean | null; management_mode?: string | null } | null | undefined): boolean =>
-  school?.beta_testeur === true && modeDeLEcole(school) === 'classique';
+/** Examens nationaux : toutes les écoles en mode classique (le mode formation a son propre module Examens). */
+export const accesExamensNationaux = (school: { management_mode?: string | null } | null | undefined): boolean =>
+  !!school && modeDeLEcole(school) === 'classique';
 
 export const RUBRIQUE_SITE_WEB: ItemMenu = { title: 'Site web', url: '/site-web', icon: 'siteweb' };
 
