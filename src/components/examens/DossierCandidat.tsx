@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Eye, FileUp, Loader2, Lock, LockOpen, Paperclip, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Eye, Lock, LockOpen, Paperclip, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSchool } from '@/contexts/SchoolContext';
 import { lienDocument, type SessionExamen } from '@/hooks/useExamensNationaux';
@@ -23,7 +23,7 @@ import { nomComplet, type DonneesSession, type InfosCandidat } from './infosCand
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LE DOSSIER D'UN CANDIDAT — une ligne par année du cycle, avec sa source.
-// Saisir, corriger, joindre un document, imprimer, figer pour le dépôt.
+// Saisir, corriger, imprimer, figer pour le dépôt.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const COULEUR_SOURCE: Record<AnneeCursus['source'], string> = {
@@ -49,8 +49,6 @@ export const DossierCandidat = ({ session, infos, annees, donnees, onFermer }: {
   const [aSupprimer, setASupprimer] = useState<AnneeCursus | null>(null);
   const [impression, setImpression] = useState(false);
   const [enCours, setEnCours] = useState<string | null>(null);
-  const fichier = useRef<HTMLInputElement>(null);
-  const [depotPour, setDepotPour] = useState<LigneDossier | null>(null);
 
   const config = lireConfigScolarite(school?.settings);
   const seuilDe = (niveau: string) => { const c = cycleDuNiveau(niveau); return c ? config[c].seuil : 10; };
@@ -75,29 +73,6 @@ export const DossierCandidat = ({ session, infos, annees, donnees, onFermer }: {
       matieres: p?.matieres, serie: p?.serie,
     });
     setEdition({ annee: { ...base, id: l.annee?.id, document: l.annee?.document }, titre: `Saisir l'année de ${l.niveau} — ${nomComplet(infos)}` });
-  };
-
-  const deposer = async (f: File) => {
-    const l = depotPour;
-    if (!l) return;
-    setEnCours(l.niveau);
-    try {
-      const anneeScolaire = l.annee?.anneeScolaire ?? anneeScolaireDe(l.niveau);
-      const chemin = await donnees.deposerDocument(profil, anneeScolaire, f);
-      // Année saisie : on lui joint le document. Année SenClass ou absente : une
-      // ligne sans note, qui ne fait que porter le document.
-      const base = l.annee?.source === 'saisie' || l.annee?.source === 'depot'
-        ? l.annee
-        : { ...anneeVide({ anneeScolaire, niveau: l.niveau, nbPeriodes: periodesDe(l.niveau) }), id: l.annee?.id };
-      await donnees.enregistrerAnnee(profil, { ...base, document: chemin });
-      await donnees.rechargerEleve(profil);
-      toast({ title: 'Document joint', description: `Année de ${l.niveau}.` });
-    } catch (e) {
-      toast({ title: 'Document non joint', description: (e as Error).message, variant: 'destructive' });
-    } finally {
-      setEnCours(null);
-      setDepotPour(null);
-    }
   };
 
   const voirDocument = async (chemin: string) => {
@@ -195,14 +170,9 @@ export const DossierCandidat = ({ session, infos, annees, donnees, onFermer }: {
                       <Pencil className="h-3.5 w-3.5" />
                       {!a || a.source === 'depot' ? 'Saisir les notes' : a.source === 'saisie' ? 'Modifier' : 'Corriger'}
                     </Button>
-                    {a?.document ? (
+                    {a?.document && (
                       <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={() => voirDocument(a.document!)}>
                         <Paperclip className="h-3.5 w-3.5" />Voir le document
-                      </Button>
-                    ) : (
-                      <Button variant="outline" size="sm" className="gap-1.5 h-8" disabled={enCours === l.niveau}
-                        onClick={() => { setDepotPour(l); fichier.current?.click(); }}>
-                        {enCours === l.niveau ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileUp className="h-3.5 w-3.5" />}Déposer un document
                       </Button>
                     )}
                     {a?.id && (
@@ -218,9 +188,6 @@ export const DossierCandidat = ({ session, infos, annees, donnees, onFermer }: {
               );
             })}
           </div>
-
-          <input ref={fichier} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden"
-            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void deposer(f); }} />
 
           <div className="flex justify-between gap-2 flex-wrap pt-2">
             <Button variant="outline" className="gap-2" disabled={enCours === 'figer'} onClick={() => figer(!fige)}>
