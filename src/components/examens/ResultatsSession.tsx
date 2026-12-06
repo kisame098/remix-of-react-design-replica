@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, Award, Check, Info, Loader2, Lock, LockOpen, Search, Target, TrendingUp, Trophy, XCircle,
+  AlertCircle, Award, Check, Loader2, Lock, LockOpen, Search, Target, TrendingUp, Trophy, XCircle,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { chargerResultatsPasses, type SessionExamen } from '@/hooks/useExamensNationaux';
@@ -244,14 +244,6 @@ export const ResultatsSession = ({ session, infos, donnees, cursusLoading }: {
                     </div>
                   ))}
                 </div>
-                <p className="text-sm">
-                  Écart moyen de la prévision : <strong>{formatNote(f.brier)}</strong>
-                  {' '}contre <strong>{formatNote(f.brierNaif)}</strong> pour la règle « moyenne ≥ {formatNote(seuil)} = admis »
-                  {' '}— {f.brier <= f.brierNaif
-                    ? <span className="text-green-600 font-medium">la prévision fait mieux.</span>
-                    : <span className="text-amber-600 font-medium">la règle simple a fait mieux cette fois ; les résultats saisis ajusteront la prochaine prévision.</span>}
-                </p>
-                <p className="text-[11px] text-muted-foreground flex gap-1.5"><Info className="h-3 w-3 mt-0.5 flex-shrink-0" />Score de Brier (0 = parfait) sur {f.n} présent{f.n > 1 ? 's' : ''} dont la prévision a été gardée.</p>
               </>
             )}
             {passees.length > 0 && (
