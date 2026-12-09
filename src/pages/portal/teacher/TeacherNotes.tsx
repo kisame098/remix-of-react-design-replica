@@ -7,10 +7,17 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import SaisieLigneElementaire, { type LigneProf } from './SaisieLigneElementaire';
+
+// Tables élémentaires absentes du type Database généré (cf. SchoolContext).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const sbElementary = supabase as any;
 
 // ─── Notes — vue professeur ──────────────────────────────────────────────────
 // Un prof ne voit et ne saisit les notes que pour les matières que l'admin lui
 // a explicitement assignées (subjects.teacher_id), classe par classe.
+// En élémentaire (CI-CM2), l'assignation se fait ligne par ligne du barème
+// (elementary_class_lines.teacher_id) : ces lignes s'affichent aussi ici.
 
 interface TeacherPeriod { id: string; name: string; ordering: number; type: string; academicYearLabel: string; }
 
@@ -49,15 +56,20 @@ export default function TeacherNotes() {
   const [periods, setPeriods] = useState<TeacherPeriod[]>([]);
   const [selPeriodId, setSelPeriodId] = useState<string | null>(null);
   const [mySubjects, setMySubjects] = useState<TeacherSubject[]>([]);
+  const [myLines, setMyLines] = useState<LigneProf[]>([]);
+  const [activeLine, setActiveLine] = useState<LigneProf | null>(null);
 
   useEffect(() => {
     if (!schoolAccount?.schoolId || !teacherEnrollmentId) { setLoading(false); return; }
     (async () => {
       setLoading(true);
       try {
-        const [pR, sR] = await Promise.all([
+        const [pR, sR, lR] = await Promise.all([
           supabase.from('grade_periods').select('id,name,ordering,type,academic_year_label').eq('school_id', schoolAccount.schoolId).order('ordering'),
           supabase.from('subjects').select('id,name,coefficient,class_id,period_id,classes(name)').eq('teacher_id', teacherEnrollmentId),
+          sbElementary.from('elementary_class_lines')
+            .select('id,name,point_max,ordering,class_id,period_id,classes(name)')
+            .eq('teacher_id', teacherEnrollmentId),
         ]);
 
         if (pR.data) {
@@ -73,6 +85,15 @@ export default function TeacherNotes() {
             classId: s.class_id, className: c.name, periodId: s.period_id,
           };
         }));
+
+        const lignes = (lR.data ?? []) as {
+          id: string; name: string; point_max: number; ordering: number | null;
+          class_id: string; period_id: string; classes: { name: string } | null;
+        }[];
+        setMyLines(lignes.filter(l => l.classes).map(l => ({
+          id: l.id, name: l.name, pointMax: Number(l.point_max), ordering: l.ordering ?? 0,
+          classId: l.class_id, className: l.classes!.name, periodId: l.period_id,
+        })));
       } catch { /**/ }
       finally { setLoading(false); }
     })();
@@ -82,6 +103,11 @@ export default function TeacherNotes() {
     mySubjects.filter(s => s.periodId === selPeriodId)
       .sort((a, b) => a.className.localeCompare(b.className) || a.name.localeCompare(b.name)),
     [mySubjects, selPeriodId],
+  );
+  const periodLines = useMemo(() =>
+    myLines.filter(l => l.periodId === selPeriodId)
+      .sort((a, b) => a.className.localeCompare(b.className) || a.ordering - b.ordering),
+    [myLines, selPeriodId],
   );
   const selectedPeriod = periods.find(p => p.id === selPeriodId);
 
@@ -240,7 +266,7 @@ export default function TeacherNotes() {
 
       {/* ── Subject list ──────────────────────────────────────────────── */}
       <div className="px-4">
-        {periodSubjects.length === 0 ? (
+        {periodSubjects.length === 0 && periodLines.length === 0 ? (
           <div className="bg-white rounded-3xl py-16 flex flex-col items-center gap-3 text-center" style={{ boxShadow: '0 1px 8px rgba(0,0,0,0.06)' }}>
             <div className="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center">
               <BookOpen className="h-8 w-8 text-slate-300" />
@@ -251,7 +277,8 @@ export default function TeacherNotes() {
             </p>
           </div>
         ) : (
-          periodSubjects.map((s, i) => (
+          <>
+          {periodSubjects.map((s, i) => (
             <button
               key={s.id}
               onClick={() => openSubject(s)}
@@ -270,7 +297,28 @@ export default function TeacherNotes() {
               </div>
               <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
             </button>
-          ))
+          ))}
+          {periodLines.map((l, i) => (
+            <button
+              key={l.id}
+              onClick={() => setActiveLine(l)}
+              className={cn(
+                'w-full bg-white rounded-2xl overflow-hidden text-left active:scale-[.98] transition-transform px-4 py-4 flex items-center gap-4',
+                (i > 0 || periodSubjects.length > 0) && 'mt-3',
+              )}
+              style={{ boxShadow: '0 1px 8px rgba(0,0,0,0.06)' }}
+            >
+              <div className="w-12 h-12 rounded-2xl flex-shrink-0 flex items-center justify-center bg-blue-500">
+                <span className="text-white font-black text-lg leading-none">{l.name.trim().charAt(0).toUpperCase()}</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-slate-800 text-[15px] truncate">{l.name}</p>
+                <p className="text-[12px] text-slate-400 mt-0.5">{l.className} · sur {l.pointMax} points</p>
+              </div>
+              <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
+            </button>
+          ))}
+          </>
         )}
       </div>
 
@@ -357,6 +405,14 @@ export default function TeacherNotes() {
           )}
         </DialogContent>
       </Dialog>
+
+      <SaisieLigneElementaire
+        ligne={activeLine}
+        schoolId={schoolAccount?.schoolId}
+        anneeScolaire={periods.find(p => p.id === activeLine?.periodId)?.academicYearLabel ?? ''}
+        nomPeriode={periods.find(p => p.id === activeLine?.periodId)?.name}
+        onClose={() => setActiveLine(null)}
+      />
     </div>
   );
 }
