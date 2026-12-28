@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
 const auth = vi.hoisted(() => ({
-  user: { id: 'u1', user_metadata: {} as Record<string, unknown> }, school: { id: 's', name: 'École Test', beta_testeur: true },
+  user: { id: 'u1', user_metadata: {} as Record<string, unknown> }, school: { id: 's', name: 'École Test' },
   accountRole: 'admin', staffPermissions: [] as string[],
 }));
 const updateUser = vi.hoisted(() => vi.fn(() => Promise.resolve({})));

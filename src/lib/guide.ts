@@ -8,16 +8,16 @@ import type { SignalGuide } from '@/lib/signauxGuide';
 // Le guide MONTRE où agir et ATTEND : c'est la personne qui clique, écrit et
 // enregistre, sur sa vraie école. Aucune étape ne fait le travail à sa place.
 //
-// Réservé pour l'instant aux écoles bêta-testeuses (schools.beta_testeur).
+// Ouvert à toutes les écoles (fin de la bêta le 2026-12-28).
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Le guide est-il proposé à ce compte ? (écoles bêta ; directeur et personnel, jamais la caisse mobile) */
+/** Le guide est-il proposé à ce compte ? (toute école ; directeur et personnel, jamais la caisse mobile) */
 export const accesGuide = (
-  school: { beta_testeur?: boolean | null } | null | undefined,
+  school: object | null | undefined,
   accountRole: string | null | undefined,
   staffPermissions: string[] | null | undefined,
 ): boolean =>
-  school?.beta_testeur === true
+  !!school
   && (accountRole === 'admin' || accountRole === 'staff')
   && !isCashierAccount(accountRole, staffPermissions);
 
