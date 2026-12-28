@@ -466,7 +466,7 @@ const GradeManagement = () => {
                   </CardContent>
                 </Card>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div data-guide="notes:classe" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {includedClasses.map((cls) => {
                     const stats = classStats[cls.id] || { subjectCount: 0, studentCount: 0, completion: 0 };
                     const isElementary = !!cls.niveau && (NIVEAUX_ELEMENTAIRE as readonly string[]).includes(cls.niveau);
@@ -474,11 +474,10 @@ const GradeManagement = () => {
                     return (
                       <button
                         key={cls.id}
-                        data-guide="notes:classe"
                         onClick={() => navigate(`/notes/${selectedPeriodId}/${cls.id}`)}
                         className="text-left group"
                       >
-                        <Card className="hover:shadow-md hover:border-primary/40 transition-all h-full cursor-pointer">
+                        <Card data-guide={isElementary ? 'notes:classe-elementaire' : undefined} className="hover:shadow-md hover:border-primary/40 transition-all h-full cursor-pointer">
                           <CardContent className="p-4">
                             <div className="flex items-start justify-between mb-3">
                               <div className="p-2 rounded-lg bg-primary/10 text-primary">

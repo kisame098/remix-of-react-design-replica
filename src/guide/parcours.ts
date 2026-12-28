@@ -12,6 +12,8 @@ import type { Chapitre } from '@/lib/guide';
 /** Une création dans une fenêtre : le nom d'un chemin de notes /notes/<période>/<classe>. */
 const PAGE_CLASSE_NOTES = /^\/notes\/[^/]+\/[^/]+$/;
 const PAGE_SAISIE = /^\/notes\/[^/]+\/[^/]+\/(elementaire\/)?[^/]+$/;
+const PAGE_SAISIE_ELEMENTAIRE = /^\/notes\/[^/]+\/[^/]+\/elementaire\/[^/]+$/;
+const PAGE_SESSION = /^\/examens\/[^/]+$/;
 const PAGE_FORMATION = /^\/formation\/formations\/[^/]+$/;
 const PAGE_PROGRAMME = /^\/formation\/formations\/[^/]+\/niveaux\/[^/]+$/;
 const PAGE_EVALUATIONS = /^\/formation\/evaluations\/[^/]+$/;
@@ -667,10 +669,55 @@ export const CHAPITRES: Chapitre[] = [
     ],
   },
 
+  // ─── 8 bis. Maternelle ────────────────────────────────────────────────────
+  {
+    id: 'maternelle', titre: 'La maternelle', icone: 'classes', permission: 'classes', mode: 'classique',
+    description: 'Petite, Moyenne et Grande Section : des classes sans notes. À passer si vous n\'en avez pas.',
+    etapes: [
+      {
+        id: 'mat-ouvrir', titre: 'Ouvrez « Gestion Classe »', champs: [{ cible: 'menu:/classes' }],
+        texte: 'Une classe de maternelle se crée au même endroit que les autres.',
+        condition: { type: 'page', chemin: '/classes' },
+      },
+      {
+        id: 'mat-nouvelle', titre: 'Cliquez sur « Nouvelle Classe »', page: '/classes', champs: [{ cible: 'classe:nouvelle' }],
+        texte: 'Une fenêtre va s\'ouvrir. Si votre classe de maternelle existe déjà, passez.',
+        condition: { type: 'visible', cible: 'classe:nom' }, passerVers: 'mat-vie',
+      },
+      {
+        id: 'mat-nom', titre: 'Le nom et la limite', importance: 'obligatoire', page: '/classes',
+        champs: [{ cible: 'classe:nom', libelle: 'Nom de la classe' }, { cible: 'classe:limite', libelle: 'Limite d\'élèves' }],
+        texte: 'Par exemple « Petite Section A », et le nombre d\'enfants que la classe peut accueillir.',
+        condition: { type: 'rempli' }, siAbsent: 'mat-nouvelle',
+      },
+      {
+        id: 'mat-section', titre: 'Choisissez la section', importance: 'obligatoire', page: '/classes', champs: [{ cible: 'classe:bloc' }],
+        texte: 'Dans la liste, prenez Petite, Moyenne ou Grande Section. C\'est ce choix, et pas le nom de la classe, qui dit à SenClass qu\'il s\'agit d\'une maternelle.',
+        action: 'Choisissez la section ici',
+        condition: { type: 'visible', cible: 'classe:maternelle-choisie' }, siAbsent: 'mat-nouvelle',
+      },
+      {
+        id: 'mat-creer', titre: 'Créez la classe', importance: 'obligatoire', page: '/classes', champs: [{ cible: 'classe:creer' }],
+        texte: 'Cliquez sur « Créer la classe ».',
+        condition: { type: 'signal', nom: 'classe-creee' }, siAbsent: 'mat-nouvelle',
+      },
+      {
+        id: 'mat-vie', titre: 'Une classe comme les autres…',
+        texte: 'Inscriptions, paiements, emploi du temps, présences, documents : tout se fait comme pour les autres classes.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'mat-notes', titre: '… mais sans notes',
+        texte: 'Pas de matières, pas de notes, pas de bulletin. Il est donc normal de ne pas voir vos classes de maternelle dans Gestion Notes ni dans Cursus.',
+        condition: { type: 'lire' },
+      },
+    ],
+  },
+
   // ─── 9. Notes ─────────────────────────────────────────────────────────────
   {
     id: 'notes', titre: 'Saisir les notes', icone: 'notes', permission: 'grades', mode: 'classique',
-    description: 'Créer une période, ouvrir une classe, noter, voir le classement.',
+    description: 'Créer une période, ouvrir une classe, noter.',
     etapes: [
       {
         id: 'not-ouvrir', titre: 'Ouvrez « Gestion Notes »', champs: [{ cible: 'menu:/notes' }],
@@ -708,7 +755,7 @@ export const CHAPITRES: Chapitre[] = [
         condition: { type: 'lire' },
       },
       {
-        id: 'not-classe', titre: 'Ouvrez une classe', page: '/notes', champs: [{ cible: 'notes:classe' }],
+        id: 'not-classe', titre: 'Ouvrez une classe', page: '/notes', champs: [{ cible: 'notes:classe' }], action: 'Cliquez sur une classe',
         texte: 'Cliquez sur une classe. La barre montre combien de matières ont déjà des notes.',
         absence: 'Aucune classe à noter ici : créez une classe, ou choisissez une période à gauche.',
         condition: { type: 'page', chemin: PAGE_CLASSE_NOTES }, passerVers: 'fin',
@@ -731,7 +778,213 @@ export const CHAPITRES: Chapitre[] = [
       },
       {
         id: 'not-fin', titre: 'Et ensuite ?',
-        texte: 'De retour sur la page de la classe, le bouton « Classement » donne les rangs et les bulletins à imprimer.',
+        texte: 'De retour sur la page de la classe, le bouton « Classement » donne les rangs et les bulletins. C\'est le sujet du chapitre « Classement et bulletins ».',
+        condition: { type: 'lire' },
+      },
+    ],
+  },
+
+  // ─── 9 a. Élémentaire ─────────────────────────────────────────────────────
+  {
+    id: 'elementaire', titre: 'Noter à l\'élémentaire', icone: 'notes', permission: 'grades', mode: 'classique',
+    description: 'Du CI au CM2 : on note en points, pas avec des coefficients. À passer si vous n\'en avez pas.',
+    etapes: [
+      {
+        id: 'elm-ouvrir', titre: 'Ouvrez « Gestion Notes »', champs: [{ cible: 'menu:/notes' }],
+        texte: 'Il faut déjà une période (un trimestre, par exemple). Si vous n\'en avez pas, faites d\'abord le chapitre « Saisir les notes ».',
+        condition: { type: 'page', chemin: '/notes' },
+      },
+      {
+        id: 'elm-classe', titre: 'Ouvrez une classe élémentaire', page: '/notes', champs: [{ cible: 'notes:classe-elementaire' }],
+        texte: 'Cliquez sur une classe du CI au CM2.',
+        absence: 'Aucune classe du CI au CM2 ici : créez-en une dans Gestion Classe, ou choisissez une période à gauche.',
+        condition: { type: 'visible', cible: 'bareme:chiffres' }, passerVers: 'fin',
+      },
+      {
+        id: 'elm-bareme', titre: 'Le barème de la classe', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'bareme:chiffres' }],
+        texte: 'Chaque discipline vaut un nombre de points : c\'est son barème. Plus il est élevé, plus elle compte. Il n\'y a pas de coefficient.',
+        condition: { type: 'lire' }, siAbsent: 'elm-classe',
+      },
+      {
+        id: 'elm-prof', titre: 'Le maître ou la maîtresse', importance: 'facultatif', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'bareme:professeur' }],
+        texte: 'Choisissez la personne, puis « Appliquer à toute la classe » : elle pourra saisir les notes depuis son portail. Une discipline confiée à quelqu\'un d\'autre (l\'arabe, par exemple) se change avec son crayon.',
+        condition: { type: 'lire' }, siAbsent: 'elm-classe',
+      },
+      {
+        id: 'elm-saisir', titre: 'Cliquez sur « Saisir Notes »', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'notes:saisir' }],
+        texte: 'Choisissez la discipline que vous voulez.',
+        absence: 'Cette classe n\'a pas encore de discipline : « Resynchroniser » reprend celles du Cursus.',
+        condition: { type: 'page', chemin: PAGE_SAISIE_ELEMENTAIRE }, passerVers: 'elm-fin',
+      },
+      {
+        id: 'elm-noter', titre: 'Écrivez les points obtenus', importance: 'facultatif', page: PAGE_SAISIE_ELEMENTAIRE,
+        texte: 'Tapez de vrais points dans une case. Le maximum est écrit en haut : la case refuse un nombre plus grand. Tout s\'enregistre tout seul, et une case vide ne compte jamais comme un zéro.',
+        condition: { type: 'signal', nom: 'note-enregistree' },
+      },
+      {
+        id: 'elm-fin', titre: 'La moyenne est sur 10',
+        texte: 'SenClass additionne les points et les ramène sur 10. La moyenne de passage de l\'élémentaire se règle dans Paramètres → Scolarité.',
+        condition: { type: 'lire' },
+      },
+    ],
+  },
+
+  // ─── 9 b. Classement et bulletins ─────────────────────────────────────────
+  {
+    id: 'bulletins', titre: 'Classement et bulletins', icone: 'notes', permission: 'grades', mode: 'classique',
+    description: 'Calculer les rangs, télécharger les bulletins, les publier aux familles.',
+    etapes: [
+      {
+        id: 'bul-ouvrir', titre: 'Ouvrez « Gestion Notes »', champs: [{ cible: 'menu:/notes' }],
+        texte: 'Les bulletins se font à partir des notes, classe par classe.',
+        condition: { type: 'page', chemin: '/notes' },
+      },
+      {
+        id: 'bul-periode', titre: 'Choisissez la période', page: '/notes', champs: [{ cible: 'notes:periodes' }],
+        texte: 'Cliquez sur le trimestre ou le semestre dont vous voulez les bulletins.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'bul-classe', titre: 'Ouvrez une classe déjà notée', page: '/notes', champs: [{ cible: 'notes:classe' }], action: 'Cliquez sur une classe',
+        texte: 'La barre montre où en est la saisie : attendez qu\'elle soit complète pour les vrais bulletins.',
+        absence: 'Aucune classe à noter ici : créez une période, ou choisissez-en une à gauche.',
+        condition: { type: 'page', chemin: PAGE_CLASSE_NOTES }, passerVers: 'fin',
+      },
+      {
+        id: 'bul-classement', titre: 'Cliquez sur « Classement »', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'notes:classement' }],
+        texte: 'C\'est ici que se trouvent les rangs et les bulletins. Si le bouton est grisé, la classe n\'a pas encore d\'élèves ou de matières : passez.',
+        condition: { type: 'visible', cible: 'classement:fenetre' }, passerVers: 'fin',
+      },
+      {
+        id: 'bul-calculer', titre: 'Choisissez, puis calculez', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'classement:calculer' }],
+        texte: 'Faut-il compter tous les devoirs, ou seulement les 2 ou 3 meilleurs de chaque élève ? Choisissez la règle de votre école, puis cliquez sur « Calculer le Classement ».',
+        condition: { type: 'visible', cible: 'classement:bulletins' }, siAbsent: 'bul-classement', passerVers: 'bul-rangs', dejaFait: 'classement:bulletins',
+      },
+      {
+        id: 'bul-rangs', titre: 'Les rangs', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'classement:tableau' }],
+        texte: 'Le rang et la moyenne de chaque élève. Le bouton « Bulletin », au bout de la ligne, sort celui d\'un seul élève : vous pouvez y écrire une observation.',
+        condition: { type: 'lire' }, siAbsent: 'bul-classement',
+      },
+      {
+        id: 'bul-publier', titre: 'Les donner sur le portail', importance: 'facultatif', permission: 'bulletins', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'classement:publier' }],
+        texte: '« Publier au portail » permet à chaque élève de voir et télécharger son bulletin depuis chez lui. Ne le faites que lorsque les notes sont définitives ; la publication peut s\'annuler.',
+        absence: 'Les bulletins de cette classe sont déjà publiés : « Annuler la publication » les retire du portail.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'bul-tous', titre: 'Cliquez sur « Bulletins de la classe »', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'classement:bulletins' }],
+        texte: 'Tous les bulletins sont préparés d\'un coup. Si le bouton est grisé, aucune note n\'est encore saisie : passez.',
+        condition: { type: 'visible', cible: 'bulletins:telecharger' }, siAbsent: 'bul-classement', passerVers: 'bul-fin',
+      },
+      {
+        id: 'bul-annee', titre: 'Le dernier bulletin de l\'année', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'bulletins:fin-annee' }],
+        texte: 'Quand la case est cochée, le bulletin annonce « Admis en classe supérieure » ou « Redouble », selon la moyenne de l\'année. Elle se coche toute seule pour la dernière période de l\'année : vérifiez-la avant d\'imprimer.',
+        absence: 'Cette case n\'existe que pour un trimestre ou un semestre, pas pour un examen interne. Continuez.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'bul-telecharger', titre: 'Téléchargez le PDF', importance: 'facultatif', page: PAGE_CLASSE_NOTES, champs: [{ cible: 'bulletins:telecharger' }],
+        texte: 'Un seul fichier, une page par élève, prêt à imprimer.',
+        condition: { type: 'signal', nom: 'bulletins-telecharges' }, siAbsent: 'bul-tous', passerVers: 'bul-fin',
+      },
+      {
+        id: 'bul-fin', titre: 'Vous savez faire les bulletins',
+        texte: 'Une note corrigée plus tard ? Téléchargez de nouveau les bulletins : ils sont toujours refaits avec les notes du moment. S\'ils étaient publiés, annulez la publication puis publiez de nouveau.',
+        condition: { type: 'lire' },
+      },
+    ],
+  },
+
+  // ─── 9 c. Bac et BFEM ─────────────────────────────────────────────────────
+  {
+    id: 'examens-nationaux', titre: 'Préparer le Bac et le BFEM', icone: 'notes', permission: 'examens', mode: 'classique',
+    description: 'Candidats, dossiers scolaires, pièces, prévisions et résultats. À passer si vous n\'avez ni 3ème ni Terminale.',
+    etapes: [
+      {
+        id: 'nat-ouvrir', titre: 'Ouvrez « Examens (Bac, BFEM) »', champs: [{ cible: 'menu:/examens' }],
+        texte: 'Cliquez sur Examens (Bac, BFEM) dans le menu de gauche.',
+        condition: { type: 'page', chemin: '/examens' },
+      },
+      {
+        id: 'nat-nouvelle', titre: 'Cliquez sur « Nouvelle session »', page: '/examens', champs: [{ cible: 'session:nouvelle' }],
+        texte: 'Une session, c\'est un examen pour une année : « Bac » ou « BFEM ». Créez-en une par examen.',
+        condition: { type: 'visible', cible: 'session:type' }, passerVers: 'nat-session', dejaFait: 'session:carte',
+      },
+      {
+        id: 'nat-type', titre: 'Bac ou BFEM ?', importance: 'obligatoire', page: '/examens', champs: [{ cible: 'session:type' }],
+        texte: 'Choisissez l\'examen. Le nom de la session se remplit tout seul ; vous pouvez le changer.',
+        condition: { type: 'lire' }, siAbsent: 'nat-nouvelle',
+      },
+      {
+        id: 'nat-classes', titre: 'Les candidats', page: '/examens', champs: [{ cible: 'session:classes' }],
+        texte: 'Les élèves de Terminale (Bac) ou de 3ème (BFEM) sont proposés d\'office. Décochez une classe si elle ne présente pas l\'examen.',
+        condition: { type: 'lire' }, siAbsent: 'nat-nouvelle',
+      },
+      {
+        id: 'nat-creer', titre: 'Créez la session', importance: 'obligatoire', page: '/examens', champs: [{ cible: 'session:creer' }],
+        texte: 'Elle s\'ouvre aussitôt.',
+        condition: { type: 'signal', nom: 'session-examen-creee' }, siAbsent: 'nat-nouvelle',
+      },
+      {
+        id: 'nat-session', titre: 'Ouvrez la session', page: '/examens', champs: [{ cible: 'session:carte' }],
+        texte: 'Cliquez sur la session que vous voulez préparer.',
+        absence: 'Aucune session pour le moment : revenez en arrière pour en créer une.',
+        condition: { type: 'page', chemin: PAGE_SESSION }, passerVers: 'fin',
+      },
+      {
+        id: 'nat-candidats', titre: 'La liste des candidats', page: PAGE_SESSION, champs: [{ cible: 'examens:candidats' }],
+        texte: 'Dans « Candidats », vous ajoutez ou retirez un élève et vous imprimez les dossiers. Chaque pastille est une année du cycle : grise, il manque encore ses notes.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'nat-dossiers', titre: 'Ouvrez « Dossiers scolaires »', page: PAGE_SESSION, champs: [{ cible: 'examens:dossiers' }],
+        texte: 'Le dossier scolaire réunit les notes des années passées de l\'élève.',
+        condition: { type: 'visible', cible: 'rubrique:dossiers' },
+      },
+      {
+        id: 'nat-dossiers-lire', titre: 'Saisir seulement ce qui manque', page: PAGE_SESSION, champs: [{ cible: 'examens:carte-dossier' }],
+        texte: 'Les années faites dans SenClass sont reprises toutes seules. Ne restent que celles d\'avant, ou d\'une autre école : cliquez sur une classe pour les saisir, élève par élève. Vous pourrez y revenir plus tard.',
+        absence: 'Aucune classe ici : ajoutez d\'abord des candidats.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'nat-pieces', titre: 'Ouvrez « Pièces à fournir »', page: PAGE_SESSION, champs: [{ cible: 'examens:pieces' }],
+        texte: 'Pour savoir qui n\'a pas encore donné ses papiers.',
+        condition: { type: 'visible', cible: 'rubrique:pieces' },
+      },
+      {
+        id: 'nat-pieces-lire', titre: 'La liste et les relances', page: PAGE_SESSION, champs: [{ cible: 'pieces:actions' }],
+        texte: '« Liste des pièces » : c\'est vous qui décidez ce que l\'école demande. Ensuite, un clic sur une case la fait passer de manquante à fournie, puis à conforme. « Relances » imprime les fiches à donner aux parents.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'nat-config', titre: 'Ouvrez « Configuration »', page: PAGE_SESSION, champs: [{ cible: 'examens:configuration' }],
+        texte: 'Pour indiquer vos examens blancs.',
+        condition: { type: 'visible', cible: 'rubrique:configuration' },
+      },
+      {
+        id: 'nat-config-lire', titre: 'Les examens blancs', importance: 'conseille', page: PAGE_SESSION,
+        texte: 'Cochez les examens internes qui servent d\'examen blanc, puis enregistrez : ils compteront dans les prévisions. Un examen interne se crée dans Gestion Notes, avec le type « Examen Interne ».',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'nat-previsions', titre: 'Ouvrez « Prévisions »', page: PAGE_SESSION, champs: [{ cible: 'examens:previsions' }],
+        texte: 'Pour repérer tôt les élèves à aider.',
+        condition: { type: 'visible', cible: 'rubrique:previsions' },
+      },
+      {
+        id: 'nat-previsions-lire', titre: 'Les chances de chacun', page: PAGE_SESSION,
+        texte: 'Une estimation d\'après les notes de l\'année et les années passées. Cliquez sur un élève pour voir les notes à viser dans chaque matière. C\'est une aide, pas une décision : ni l\'élève ni sa famille ne la voient.',
+        condition: { type: 'lire' },
+      },
+      {
+        id: 'nat-resultats', titre: 'Ouvrez « Résultats »', page: PAGE_SESSION, champs: [{ cible: 'examens:resultats' }],
+        texte: 'À remplir quand les résultats officiels sont sortis.',
+        condition: { type: 'visible', cible: 'rubrique:resultats' },
+      },
+      {
+        id: 'nat-resultats-lire', titre: 'Après l\'examen', page: PAGE_SESSION,
+        texte: 'Indiquez pour chacun s\'il est admis, ajourné ou absent : SenClass calcule votre taux de réussite. Quand tout est juste, « Verrouiller » (en haut à droite) protège la liste.',
         condition: { type: 'lire' },
       },
     ],

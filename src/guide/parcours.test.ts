@@ -13,12 +13,19 @@ const fichiers = (dossier: string): string[] => readdirSync(dossier).flatMap(n =
   return statSync(p).isDirectory() ? fichiers(p) : /\.tsx?$/.test(n) && !/\.test\./.test(n) ? [p] : [];
 });
 const code = fichiers('src').filter(f => !f.includes('src/guide/') && !f.endsWith('lib/guide.ts')).map(f => readFileSync(f, 'utf8')).join('\n');
-const menus = [...menuPourMode('classique', { siteWeb: true, financements: true }), ...menuPourMode('formation_pro', { siteWeb: true, financements: true })].map(m => m.url);
+const menus = [...menuPourMode('classique', { siteWeb: true, financements: true, examens: true }), ...menuPourMode('formation_pro', { siteWeb: true, financements: true })].map(m => m.url);
+
+const session = readFileSync('src/pages/examens/SessionExamen.tsx', 'utf8');
+const rubriquesSession = [...session.matchAll(/\{ id: '([a-z]+)', label:/g)].map(m => m[1]);
 
 const existe = (cible: string): boolean => {
   if (cible.startsWith('menu:/')) return menus.includes(cible.slice(5)) && code.includes('data-guide={`menu:${item.url}`}');
   if (cible.startsWith('paiements:')) return new RegExp(`id: '${cible.slice(10)}'`).test(code) && code.includes('data-guide={`paiements:${tab.id}`}');
-  return code.includes(`data-guide="${cible}"`);
+  // Session du Bac ou du BFEM : une rubrique = un bouton (examens:…) et son contenu (rubrique:…).
+  const [famille, nom] = cible.split(':');
+  if (rubriquesSession.includes(nom) && famille === 'rubrique') return session.includes('data-guide={`rubrique:${rubrique}`}');
+  if (rubriquesSession.includes(nom) && famille === 'examens') return session.includes('data-guide={`examens:${r.id}`}');
+  return code.includes(`data-guide="${cible}"`) || code.includes(`? '${cible}' : undefined}`);
 };
 const etapes = CHAPITRES.flatMap(c => c.etapes.map(e => ({ c, e })));
 
@@ -81,10 +88,10 @@ describe('on ne peut pas rester coincé', () => {
   });
   it('les deux modes ont de quoi créer un groupe puis inscrire un élève', () => {
     const ids = (mode: 'classique' | 'formation_pro') => parcoursPour(CHAPITRES, { mode, accountRole: 'admin', staffPermissions: [] }).map(c => c.id);
-    expect(ids('classique')).toEqual(expect.arrayContaining(['parametres', 'classes', 'inscrire-eleve', 'gerer-eleves', 'inscrire-prof', 'notes']));
+    expect(ids('classique')).toEqual(expect.arrayContaining(['parametres', 'classes', 'inscrire-eleve', 'gerer-eleves', 'inscrire-prof', 'maternelle', 'notes', 'elementaire', 'bulletins', 'examens-nationaux']));
     expect(ids('formation_pro')).toEqual(expect.arrayContaining(['parametres', 'formations', 'promotions', 'inscrire-eleve', 'inscrire-prof', 'evaluations', 'examens', 'stages', 'documents-pro', 'financements']));
     expect(ids('classique')).not.toContain('promotions');
-    expect(ids('formation_pro')).not.toContain('classes');
+    for (const c of ['classes', 'maternelle', 'elementaire', 'bulletins', 'examens-nationaux']) expect(ids('formation_pro')).not.toContain(c);
   });
   it('un élément caché n\'est pas « trouvé »', () => {
     document.body.innerHTML = '<div data-guide="a"></div>';

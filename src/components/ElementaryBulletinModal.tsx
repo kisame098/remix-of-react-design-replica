@@ -6,6 +6,7 @@ import { useElementaryBulletinDataList } from '@/hooks/useElementaryBulletinData
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { signalerGuide } from '@/lib/signauxGuide';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Download, Loader2 } from 'lucide-react';
@@ -74,6 +75,7 @@ const ElementaryBulletinModal = ({ open, onOpenChange, periodId, classId, studen
       ? `${sanitize(`Bulletins_${schoolClass?.name ?? 'classe'}_${period?.name ?? ''}`)}.pdf`
       : `${sanitize(`Bulletin_${dataList[0]?.student.lastName ?? ''}_${dataList[0]?.student.firstName ?? ''}_${period?.name ?? ''}`)}.pdf`;
     pdfDoc.save(filename);
+    signalerGuide('bulletins-telecharges');
   };
 
   return (
@@ -90,7 +92,7 @@ const ElementaryBulletinModal = ({ open, onOpenChange, periodId, classId, studen
 
         {period?.type === 'semester' && (
           <div className="px-6 pb-4">
-            <label className="flex items-start gap-2 cursor-pointer p-2.5 rounded-lg border bg-muted/30 hover:bg-muted/50 transition-colors">
+            <label data-guide="bulletins:fin-annee" className="flex items-start gap-2 cursor-pointer p-2.5 rounded-lg border bg-muted/30 hover:bg-muted/50 transition-colors">
               <Checkbox
                 checked={isLastPeriodOfYear}
                 onCheckedChange={(v) => setIsLastPeriodOfYear(v === true)}
@@ -141,7 +143,7 @@ const ElementaryBulletinModal = ({ open, onOpenChange, periodId, classId, studen
 
         <div className="px-6 py-4 border-t flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
-          <Button onClick={handleDownloadPdf} className="gap-2" disabled={!pdfDoc || isGenerating}>
+          <Button data-guide="bulletins:telecharger" onClick={handleDownloadPdf} className="gap-2" disabled={!pdfDoc || isGenerating}>
             <Download className="h-4 w-4" />
             Télécharger le PDF
           </Button>

@@ -109,7 +109,7 @@ const SessionExamen = () => {
           })}
         </nav>
 
-        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
+        <div data-guide={`rubrique:${rubrique}`} className="flex-1 min-w-0 min-h-0 overflow-y-auto">
           {erreur && (
             <div className="mx-6 mt-4 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{erreur}</div>
           )}

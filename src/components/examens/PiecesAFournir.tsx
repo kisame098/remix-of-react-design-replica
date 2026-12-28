@@ -138,7 +138,7 @@ export const PiecesAFournir = ({ session, infos, donnees }: {
             Cliquez sur une case : manquante → fournie → conforme. Le menu d'une colonne coche tous les élèves affichés.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2" data-guide="pieces:actions">
           <Button variant="outline" size="sm" className="gap-2" onClick={() => setReglage(true)}>
             <Settings2 className="h-3.5 w-3.5" />Liste des pièces
           </Button>
