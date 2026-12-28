@@ -258,7 +258,7 @@ const ClassManagement = () => {
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">
+                  <p data-guide={selectedCard && estPrescolaire(selectedCard.niveau) ? 'classe:maternelle-choisie' : undefined} className="text-xs text-muted-foreground">
                     {selectedCard && estPrescolaire(selectedCard.niveau)
                       ? 'Maternelle : pas de matières ni de notes. La classe se gère comme les autres pour les élèves, les paiements, l\'emploi du temps et les présences.'
                       : selectedCard

@@ -20,6 +20,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { toast } from '@/hooks/use-toast';
+import { signalerGuide } from '@/lib/signauxGuide';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EXAMENS NATIONAUX — un bloc par session (« Bac 2027 », « BFEM 2027 »),
@@ -71,6 +72,7 @@ const ExamensNationaux = () => {
     try {
       const s = await creerSession({ type, anneeScolaire, nom: nomAffiche || nomParDefautSession(type, anneeScolaire), candidats: proposes });
       setCreation(false);
+      signalerGuide('session-examen-creee');
       toast({ title: `${s.nom} créée`, description: `${proposes.length} candidat${proposes.length > 1 ? 's' : ''} ajouté${proposes.length > 1 ? 's' : ''}.` });
       navigate(`/examens/${s.id}`);
     } catch (e) {
@@ -107,7 +109,7 @@ const ExamensNationaux = () => {
             du cycle), prêt à imprimer pour le dépôt.
           </p>
         </div>
-        <Button size="sm" className="gap-2" onClick={ouvrirCreation} disabled={!anneeScolaire}>
+        <Button data-guide="session:nouvelle" size="sm" className="gap-2" onClick={ouvrirCreation} disabled={!anneeScolaire}>
           <Plus className="h-3.5 w-3.5" />Nouvelle session
         </Button>
       </div>
@@ -135,7 +137,7 @@ const ExamensNationaux = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {sessions.map(s => (
             <Card
-              key={s.id} role="button" tabIndex={0}
+              key={s.id} role="button" tabIndex={0} data-guide="session:carte"
               className="group h-full flex flex-col cursor-pointer hover:shadow-lg transition-all hover:border-primary/50"
               onClick={() => navigate(`/examens/${s.id}`)}
               onKeyDown={e => { if (e.key === 'Enter') navigate(`/examens/${s.id}`); }}
@@ -177,7 +179,7 @@ const ExamensNationaux = () => {
             <DialogDescription>Année scolaire {anneeScolaire}. Les candidats pourront être ajoutés ou retirés ensuite.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 pt-2">
-            <div className="space-y-2">
+            <div className="space-y-2" data-guide="session:type">
               <Label>Examen</Label>
               <RadioGroup value={type} onValueChange={(v: TypeExamen) => { setType(v); setClassesCochees(null); }} className="flex gap-6 pt-1">
                 {(['bac', 'bfem'] as TypeExamen[]).map(t => (
@@ -194,7 +196,7 @@ const ExamensNationaux = () => {
               <Input id="session-nom" value={nomAffiche} onChange={e => { setNom(e.target.value); setNomTouche(true); }} />
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2" data-guide="session:classes">
               <Label>Candidats proposés : classes de {NIVEAU_EXAMEN[type] === 'Tle' ? 'Terminale' : '3ème'}</Label>
               {classesDuNiveau.length === 0 ? (
                 <p className="text-sm text-muted-foreground border rounded-lg p-3">
@@ -222,7 +224,7 @@ const ExamensNationaux = () => {
               <p className="text-xs text-muted-foreground">{proposes.length} candidat{proposes.length > 1 ? 's' : ''} au total.</p>
             </div>
 
-            <Button onClick={creer} className="w-full" disabled={enCours || !nomAffiche.trim()}>
+            <Button data-guide="session:creer" onClick={creer} className="w-full" disabled={enCours || !nomAffiche.trim()}>
               {enCours && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Créer la session
             </Button>
           </div>

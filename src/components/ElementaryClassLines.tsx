@@ -193,6 +193,7 @@ const ElementaryClassLines = ({ classId, periodId, schoolClass, period, onBack }
             Resynchroniser
           </Button>
           <Button
+            data-guide="notes:classement"
             variant="outline" className="gap-2"
             onClick={() => setIsRankingOpen(true)}
             disabled={lines.length === 0 || classStudents.length === 0}
@@ -205,7 +206,7 @@ const ElementaryClassLines = ({ classId, periodId, schoolClass, period, onBack }
       </div>
 
       {/* Stats dashboard — même gabarit que la page Matières */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div data-guide="bareme:chiffres" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
           <CardContent className="p-4 flex items-center gap-3">
             <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600">
@@ -248,7 +249,7 @@ const ElementaryClassLines = ({ classId, periodId, schoolClass, period, onBack }
 
       {/* Professeur de la classe — même emplacement/gabarit que la carte "Cursus" du collège/lycée */}
       <Card>
-        <CardContent className="p-4 flex items-center gap-4 flex-wrap">
+        <CardContent data-guide="bareme:professeur" className="p-4 flex items-center gap-4 flex-wrap">
           <div className="flex items-center gap-2 text-sm font-medium flex-shrink-0">
             <UserCog className="h-4 w-4 text-primary" />
             Professeur de la classe

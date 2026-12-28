@@ -15,6 +15,7 @@ export const SIGNAUX_GUIDE = [
   'eleve-inscrit', 'eleve-modifie', 'prof-inscrit',
   'periode-creee', 'note-enregistree', 'cours-cree', 'presences-completes',
   'tarif-enregistre', 'paiement-enregistre',
+  'bulletins-telecharges', 'session-examen-creee',
   'periode-fp-creee', 'note-fp-enregistree', 'examen-cree', 'stage-cree', 'organisme-cree',
 ] as const;
 

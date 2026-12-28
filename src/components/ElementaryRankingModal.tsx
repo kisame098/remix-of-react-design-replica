@@ -91,7 +91,7 @@ const ElementaryRankingModal = ({ open, onOpenChange, periodId, classId }: Eleme
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col">
+      <DialogContent data-guide="classement:fenetre" className="max-w-3xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="text-xl">Classement de la classe</DialogTitle>
           <DialogDescription>
@@ -101,6 +101,7 @@ const ElementaryRankingModal = ({ open, onOpenChange, periodId, classId }: Eleme
 
         <div className="flex items-center justify-end gap-2 flex-wrap">
           <Button
+            data-guide="classement:bulletins"
             variant="outline" size="sm" className="gap-1.5"
             disabled={rankings.length === 0}
             onClick={() => setBulletinAllClass(true)}
@@ -120,6 +121,7 @@ const ElementaryRankingModal = ({ open, onOpenChange, periodId, classId }: Eleme
               </Button>
             ) : (
               <Button
+                data-guide="classement:publier"
                 variant="outline" size="sm" className="gap-1.5"
                 disabled={isPublishing || isLoadingStatus || bulletinDataList.length === 0}
                 onClick={handlePublish}
@@ -137,7 +139,7 @@ const ElementaryRankingModal = ({ open, onOpenChange, periodId, classId }: Eleme
           </p>
         )}
 
-        <div className="flex-1 min-h-0 overflow-y-auto border rounded-lg">
+        <div data-guide="classement:tableau" className="flex-1 min-h-0 overflow-y-auto border rounded-lg">
           <Table>
             <TableHeader>
               <TableRow>

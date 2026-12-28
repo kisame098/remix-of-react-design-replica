@@ -276,6 +276,7 @@ const ClassSubjects = () => {
             </Button>
           )}
           <Button
+            data-guide="notes:classement"
             variant="outline"
             className="gap-2"
             onClick={() => setIsRankingOpen(true)}
