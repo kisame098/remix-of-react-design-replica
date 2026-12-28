@@ -10,7 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { accesGuide } from '@/lib/guide';
 import { FiletGuide } from '@/guide/FiletGuide';
 
-// Chargé seulement pour les écoles qui y ont droit (bêta-testeuses).
+// Chargé seulement pour les comptes qui y ont droit (directeur et personnel).
 const Guide = lazy(() => import('@/guide/Guide'));
 
 export const DashboardLayout = () => {

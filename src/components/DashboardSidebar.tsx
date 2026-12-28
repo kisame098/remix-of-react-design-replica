@@ -228,7 +228,6 @@ export const DashboardSidebar = () => {
               <DropdownMenuItem data-guide="menu:apprendre" onClick={ouvrirGuide} className="gap-2 cursor-pointer">
                 <Compass className="h-4 w-4" />
                 <span className="whitespace-nowrap">Apprendre SenClass</span>
-                <span className="ml-auto rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">Bêta</span>
               </DropdownMenuItem>
             )}
             {(accountRole === 'admin' || avecGuide) && <DropdownMenuSeparator />}

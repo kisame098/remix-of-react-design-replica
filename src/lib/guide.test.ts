@@ -11,10 +11,10 @@ const chap = (id: string, etapes: Etape[], reste: Partial<Chapitre> = {}): Chapi
 afterEach(() => { document.body.innerHTML = ''; });
 
 describe('qui a droit au guide', () => {
-  it('écoles bêta-testeuses seulement', () => {
+  it('toute école, bêta-testeuse ou non', () => {
     expect(accesGuide({ beta_testeur: true }, 'admin', [])).toBe(true);
-    expect(accesGuide({ beta_testeur: false }, 'admin', [])).toBe(false);
-    expect(accesGuide({}, 'admin', [])).toBe(false);
+    expect(accesGuide({ beta_testeur: false }, 'admin', [])).toBe(true);
+    expect(accesGuide({}, 'admin', [])).toBe(true);
     expect(accesGuide(null, 'admin', [])).toBe(false);
   });
   it('directeur et personnel, jamais la caisse mobile ni le portail', () => {
