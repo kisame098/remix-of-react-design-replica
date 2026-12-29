@@ -4,6 +4,10 @@
 # Trois règles comptent plus que les autres :
 #   • /assets/* est immuable : chaque fichier porte une empreinte dans son nom,
 #     un nouveau déploiement produit de nouveaux noms.
+#     PIÈGE : un fichier demandé PENDANT un déploiement reçoit index.html, et
+#     Cloudflare garde cette mauvaise réponse sous son nom. Un contrôle de mise
+#     en ligne doit donc ajouter « ?n=<hasard> » à l'adresse ; pour réparer, un
+#     nouveau commit suffit (il change le nom de tous les fichiers).
 #   • sw.js n'est JAMAIS mis en cache. S'il l'était, le navigateur garderait
 #     l'ancien service worker et les utilisateurs resteraient bloqués sur une
 #     ancienne version de l'application, sans moyen de la mettre à jour.
