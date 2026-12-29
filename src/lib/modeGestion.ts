@@ -28,7 +28,7 @@ export const estFormationPro = (school: { management_mode?: string | null } | nu
 export type IconeMenu =
   | 'dashboard' | 'inscription' | 'eleves' | 'profs' | 'classes' | 'notes' | 'cursus' | 'emploi'
   | 'presences' | 'paiements' | 'salaires' | 'identifiants'
-  | 'apercu' | 'formations' | 'promotions' | 'evaluations' | 'examens' | 'stages' | 'documents' | 'financements' | 'siteweb';
+  | 'apercu' | 'formations' | 'promotions' | 'evaluations' | 'examens' | 'stages' | 'documents' | 'financements' | 'siteweb' | 'packs';
 
 export interface ItemMenu {
   title: string;
@@ -107,7 +107,16 @@ export const accesExamensNationaux = (school: { management_mode?: string | null 
 
 export const RUBRIQUE_SITE_WEB: ItemMenu = { title: 'Site web', url: '/site-web', icon: 'siteweb' };
 
-export const menuPourMode = (mode: ModeGestion, options: { financements?: boolean; siteWeb?: boolean; examens?: boolean } = {}): ItemMenu[] => {
+/**
+ * Packs : services vendus par SenClass (examen blanc BFEM/Bac pour commencer).
+ * Directeur seulement — c'est une dépense de l'école — et mode classique.
+ */
+export const RUBRIQUE_PACKS: ItemMenu = { title: 'Packs', url: '/packs', icon: 'packs' };
+
+export const accesPacks = (school: { management_mode?: string | null } | null | undefined, accountRole: string | null | undefined): boolean =>
+  !!school && accountRole === 'admin' && modeDeLEcole(school) === 'classique';
+
+export const menuPourMode = (mode: ModeGestion, options: { financements?: boolean; siteWeb?: boolean; examens?: boolean; packs?: boolean } = {}): ItemMenu[] => {
   const siteWeb = options.siteWeb ? [RUBRIQUE_SITE_WEB] : [];
   if (mode === 'formation_pro') {
     return [
@@ -119,7 +128,7 @@ export const menuPourMode = (mode: ModeGestion, options: { financements?: boolea
   }
   return [
     DASHBOARD, INSCRIPTION_ELEVES, GESTION_ELEVES, INSCRIPTION_PROFS, GESTION_PROFS,
-    GESTION_CLASSE, GESTION_NOTES, CURSUS, ...(options.examens ? [RUBRIQUE_EXAMENS_NATIONAUX] : []), EMPLOIS, PRESENCES, PAIEMENTS, SALAIRES, IDENTIFIANTS, DOCUMENTS_ECOLE, ...siteWeb,
+    GESTION_CLASSE, GESTION_NOTES, CURSUS, ...(options.examens ? [RUBRIQUE_EXAMENS_NATIONAUX] : []), ...(options.packs ? [RUBRIQUE_PACKS] : []), EMPLOIS, PRESENCES, PAIEMENTS, SALAIRES, IDENTIFIANTS, DOCUMENTS_ECOLE, ...siteWeb,
   ];
 };
 
