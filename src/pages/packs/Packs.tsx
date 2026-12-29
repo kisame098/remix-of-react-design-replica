@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
-import { FileCheck2 } from "lucide-react";
+import type { ComponentType } from "react";
 import { PACKS, type IconePack } from "@/lib/packs";
+import { IconeExamenBlanc } from "./IconeExamenBlanc";
 
-const ICONES: Record<IconePack, typeof FileCheck2> = { "examen-blanc": FileCheck2 };
+const ICONES: Record<IconePack, ComponentType<{ className?: string }>> = { "examen-blanc": IconeExamenBlanc };
 
 const Packs = () => (
   <div className="p-4 md:p-6 space-y-6 pb-10">
@@ -20,9 +21,7 @@ const Packs = () => (
             to={p.url}
             className="group aspect-square min-w-0 flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-3 sm:p-5 text-center shadow-sm transition-all hover:border-primary hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="mb-1 flex h-12 w-12 sm:h-16 sm:w-16 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-              <Icone className="h-6 w-6 sm:h-8 sm:w-8" />
-            </span>
+            <Icone className="h-16 w-16 sm:h-24 sm:w-24 shrink-0 transition-transform group-hover:scale-105" />
             <span className="font-semibold text-foreground">{p.nom}</span>
             <span className="text-xs sm:text-sm text-muted-foreground">{p.resume}</span>
             <span className="text-xs sm:text-sm font-semibold text-primary">{p.prix}</span>
