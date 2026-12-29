@@ -18,7 +18,12 @@ describe('Pack Examen blanc à la carte', () => {
   });
 
   it('le total est la somme des options', () => {
-    expect(totalPack(OPTIONS_PACK.map(o => o.id), ecole)).toBe(536_000);
+    expect(totalPack(OPTIONS_PACK.map(o => o.id), ecole)).toBe(518_000);
+  });
+
+  it('la saisie des notes est offerte', () => {
+    expect(totalPack(['sujets', 'notes'], ecole)).toBe(30_000);
+    expect(messageDevis(['sujets', 'notes'], ecole)).toContain('Saisie des notes : Gratuit');
   });
 
   it('refuse les saisies absurdes', () => {

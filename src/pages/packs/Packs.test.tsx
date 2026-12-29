@@ -49,10 +49,11 @@ describe('rubrique Packs : Pack Examen blanc', () => {
     expect(decodeURIComponent(lien())).toContain('Total estimé : 160 000 FCFA');
   });
 
-  it('sans aucune option, on ne peut pas demander de devis', () => {
+  it('sans option payante, on ne peut pas demander de devis', () => {
     ouvrir('/packs/examen-blanc');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sujets nouveaux' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Corrigés et barèmes' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Saisie des notes' }));
     expect(total()).toBe('0 FCFA');
     expect(screen.getByRole('button', { name: 'Demander un devis sur WhatsApp' })).toBeDisabled();
   });
