@@ -48,6 +48,7 @@ const PAGES_PRIVEES: [prefixe: string, titre: string][] = [
   ['/identifiants',       'Identifiants'],
   ['/documents',          'Documents'],
   ['/parametres',         'Paramètres'],
+  ['/packs',              'Packs'],
   ['/abonnement',         'Abonnement'],
   ['/abonnement-requis',  'Abonnement'],
   ['/caisse',             'Caisse'],

@@ -63,8 +63,9 @@ export const formaterFcfa = (montant: number): string =>
   `${montant.toLocaleString('fr-FR').replace(/\s/g, ' ')} FCFA`;
 
 /** Message WhatsApp déjà rédigé : l'équipe reçoit la demande complète. */
-export const messageDevis = (choix: readonly IdOption[], t: TailleExamen): string => [
+export const messageDevis = (choix: readonly IdOption[], t: TailleExamen, ecole?: string | null): string => [
   'Bonjour, je souhaite un devis pour le Pack Examen blanc.',
+  ...(ecole ? [`École : ${ecole}`] : []),
   `Niveaux ou séries : ${t.niveaux}`,
   `Élèves : ${t.eleves}`,
   `Matières : ${t.matieres}`,

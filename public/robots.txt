@@ -22,6 +22,7 @@ Disallow: /salaires
 Disallow: /identifiants
 Disallow: /documents
 Disallow: /parametres
+Disallow: /packs
 Disallow: /abonnement
 Disallow: /caisse
 Disallow: /site-web

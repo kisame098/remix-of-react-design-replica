@@ -32,8 +32,9 @@ import {
   FileText,
   Globe,
   Compass,
+  Package,
 } from 'lucide-react';
-import { accesExamensNationaux, accesSiteWeb, menuPourMode, modeDeLEcole, urlMenuActive, type IconeMenu } from '@/lib/modeGestion';
+import { accesExamensNationaux, accesPacks, accesSiteWeb, menuPourMode, modeDeLEcole, urlMenuActive, type IconeMenu } from '@/lib/modeGestion';
 import { lireReglagesFinancements } from '@/lib/financements';
 import { accesGuide } from '@/lib/guide';
 import { ouvrirGuide } from '@/lib/signauxGuide';
@@ -49,7 +50,7 @@ const ICONES: Record<IconeMenu, typeof LayoutDashboard> = {
   notes: ClipboardList, cursus: Shuffle, emploi: Calendar, presences: UserCheck, paiements: Wallet,
   salaires: Banknote, identifiants: KeyRound,
   apercu: LayoutGrid, formations: BookOpen, promotions: UsersRound, evaluations: PenLine,
-  examens: FileCheck2, stages: Hotel, documents: FileText, financements: Landmark, siteweb: Globe,
+  examens: FileCheck2, stages: Hotel, documents: FileText, financements: Landmark, siteweb: Globe, packs: Package,
 };
 
 export const DashboardSidebar = () => {
@@ -63,9 +64,10 @@ export const DashboardSidebar = () => {
   const avecGuide = accesGuide(school, accountRole, staffPermissions);
   const siteWeb = accesSiteWeb(school, accountRole);
   const examens = accesExamensNationaux(school);
+  const packs = accesPacks(school, accountRole);
   const visibleMenuItems = useMemo(
-    () => menuPourMode(mode, { financements, siteWeb, examens }).filter(item => !item.permission || hasPermission(accountRole, staffPermissions, item.permission)),
-    [mode, financements, siteWeb, examens, accountRole, staffPermissions]
+    () => menuPourMode(mode, { financements, siteWeb, examens, packs }).filter(item => !item.permission || hasPermission(accountRole, staffPermissions, item.permission)),
+    [mode, financements, siteWeb, examens, packs, accountRole, staffPermissions]
   );
   // Une seule rubrique s'allume à la fois — la plus précise, même quand deux
   // URLs se chevauchent par préfixe (ex : /formation et /formation/formations).
