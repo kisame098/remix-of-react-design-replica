@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { lienWhatsApp } from "@/lib/contact";
 import {
-  borner, formaterFcfa, LIBELLE_UNITE, MATIERES_MAX, messageDevis, OPTIONS_PACK, OPTIONS_PAR_DEFAUT,
+  afficherPrix, borner, formaterFcfa, LIBELLE_UNITE, MATIERES_MAX, messageDevis, OPTIONS_PACK, OPTIONS_PAR_DEFAUT,
   prixOption, totalPack, type IdOption, type TailleExamen,
 } from "@/lib/packExamenBlanc";
 
@@ -64,8 +64,8 @@ const PackExamenBlanc = () => {
                 <span className="block text-sm text-muted-foreground">{o.detail}</span>
               </span>
               <span className="text-right shrink-0">
-                <span className="block font-semibold text-foreground whitespace-nowrap">{formaterFcfa(o.prix)}</span>
-                <span className="block text-xs text-muted-foreground">{LIBELLE_UNITE[o.unite]}</span>
+                <span className="block font-semibold text-foreground whitespace-nowrap">{afficherPrix(o.prix)}</span>
+                <span className="block text-xs text-muted-foreground">{o.prix > 0 && LIBELLE_UNITE[o.unite]}</span>
               </span>
             </label>
           ))}
@@ -96,7 +96,7 @@ const PackExamenBlanc = () => {
             {OPTIONS_PACK.filter((o) => choix.includes(o.id)).map((o) => (
               <li key={o.id} className="flex justify-between gap-3">
                 <span className="text-muted-foreground">{o.nom}</span>
-                <span className="text-foreground whitespace-nowrap">{formaterFcfa(prixOption(o, taille))}</span>
+                <span className="text-foreground whitespace-nowrap">{afficherPrix(prixOption(o, taille))}</span>
               </li>
             ))}
             {choix.length === 0 && <li className="text-muted-foreground">Cochez au moins une option.</li>}
@@ -112,7 +112,7 @@ const PackExamenBlanc = () => {
             )}
           </div>
 
-          {choix.length > 0 ? (
+          {total > 0 ? (
             <a
               href={lienWhatsApp(messageDevis(choix, taille, school?.name))}
               target="_blank"

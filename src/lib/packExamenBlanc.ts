@@ -27,7 +27,7 @@ export const OPTIONS_PACK: OptionPack[] = [
   { id: 'rapport', nom: 'Rapport de résultats', detail: 'Classement, statistiques et matières à renforcer', prix: 10_000, unite: 'niveau' },
   { id: 'impression', nom: 'Impression et livraison', detail: 'Les sujets imprimés, triés et apportés à l\'école', prix: 1_000, unite: 'eleve' },
   { id: 'correction', nom: 'Correction des copies', detail: 'Si vos professeurs ne sont pas disponibles', prix: 300, unite: 'copie' },
-  { id: 'notes', nom: 'Saisie des notes', detail: 'Toutes les notes entrées dans SenClass', prix: 150, unite: 'eleve' },
+  { id: 'notes', nom: 'Saisie des notes', detail: 'Offerte avec le pack : toutes les notes entrées dans SenClass', prix: 0, unite: 'forfait' },
   { id: 'surveillance', nom: 'Organisation sur place', detail: '2 personnes pendant 2 jours', prix: 60_000, unite: 'forfait' },
 ];
 
@@ -62,6 +62,9 @@ export const totalPack = (choix: readonly IdOption[], t: TailleExamen): number =
 export const formaterFcfa = (montant: number): string =>
   `${montant.toLocaleString('fr-FR').replace(/\s/g, ' ')} FCFA`;
 
+/** Une option à 0 F est offerte : on l'écrit, plutôt que « 0 FCFA ». */
+export const afficherPrix = (montant: number): string => (montant === 0 ? 'Gratuit' : formaterFcfa(montant));
+
 /** Message WhatsApp déjà rédigé : l'équipe reçoit la demande complète. */
 export const messageDevis = (choix: readonly IdOption[], t: TailleExamen, ecole?: string | null): string => [
   'Bonjour, je souhaite un devis pour le Pack Examen blanc.',
@@ -70,6 +73,6 @@ export const messageDevis = (choix: readonly IdOption[], t: TailleExamen, ecole?
   `Élèves : ${t.eleves}`,
   `Matières : ${t.matieres}`,
   'Options choisies :',
-  ...OPTIONS_PACK.filter(o => choix.includes(o.id)).map(o => `- ${o.nom} : ${formaterFcfa(prixOption(o, t))}`),
+  ...OPTIONS_PACK.filter(o => choix.includes(o.id)).map(o => `- ${o.nom} : ${afficherPrix(prixOption(o, t))}`),
   `Total estimé : ${formaterFcfa(totalPack(choix, t))}`,
 ].join('\n');
