@@ -36,23 +36,22 @@ describe('rubrique Packs : Pack Examen blanc', () => {
   it('la correction n\'est jamais cochée d\'office', () => {
     ouvrir('/packs/examen-blanc');
     expect(screen.getByRole('checkbox', { name: 'Correction des copies' })).not.toBeChecked();
-    expect(total()).toBe('40 000 FCFA');
+    expect(total()).toBe('30 000 FCFA');
   });
 
   it('cocher et changer le nombre d\'élèves met à jour le total et le message', () => {
     ouvrir('/packs/examen-blanc');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Impression et livraison' }));
     fireEvent.change(screen.getByLabelText('Élèves'), { target: { value: '120' } });
-    expect(total()).toBe('160 000 FCFA');
+    expect(total()).toBe('150 000 FCFA');
     expect(lien()).toContain(`wa.me/${WHATSAPP_NUMERO}`);
     expect(decodeURIComponent(lien())).toContain('École : École Test');
-    expect(decodeURIComponent(lien())).toContain('Total estimé : 160 000 FCFA');
+    expect(decodeURIComponent(lien())).toContain('Total estimé : 150 000 FCFA');
   });
 
   it('sans option payante, on ne peut pas demander de devis', () => {
     ouvrir('/packs/examen-blanc');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Sujets nouveaux' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Corrigés et barèmes' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sujets avec corrigés' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Saisie des notes' }));
     expect(total()).toBe('0 FCFA');
     expect(screen.getByRole('button', { name: 'Demander un devis sur WhatsApp' })).toBeDisabled();
@@ -62,7 +61,7 @@ describe('rubrique Packs : Pack Examen blanc', () => {
     ouvrir('/packs/examen-blanc');
     const eleves = screen.getByLabelText('Élèves');
     fireEvent.change(eleves, { target: { value: '' } });
-    expect(total()).toBe('40 000 FCFA');
+    expect(total()).toBe('30 000 FCFA');
     fireEvent.blur(eleves);
     expect(eleves).toHaveValue(1);
   });

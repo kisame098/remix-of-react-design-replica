@@ -7,7 +7,7 @@ describe('Pack Examen blanc à la carte', () => {
   it('ne compte que les options cochées', () => {
     expect(totalPack([], ecole)).toBe(0);
     expect(totalPack(['sujets'], ecole)).toBe(30_000);
-    expect(totalPack(['sujets', 'corriges', 'rapport'], ecole)).toBe(50_000);
+    expect(totalPack(['sujets', 'rapport'], ecole)).toBe(40_000);
   });
 
   it('applique la bonne unité à chaque option', () => {
@@ -18,7 +18,7 @@ describe('Pack Examen blanc à la carte', () => {
   });
 
   it('le total est la somme des options', () => {
-    expect(totalPack(OPTIONS_PACK.map(o => o.id), ecole)).toBe(518_000);
+    expect(totalPack(OPTIONS_PACK.map(o => o.id), ecole)).toBe(508_000);
   });
 
   it('la saisie des notes est offerte', () => {
@@ -35,7 +35,7 @@ describe('Pack Examen blanc à la carte', () => {
 
   it('le message reprend le choix et le total, sans les options refusées', () => {
     const m = messageDevis(['sujets', 'impression'], ecole);
-    expect(m).toContain('Sujets nouveaux : 30 000 FCFA');
+    expect(m).toContain('Sujets avec corrigés : 30 000 FCFA');
     expect(m).toContain('Total estimé : 150 000 FCFA');
     expect(m).not.toContain('Correction des copies');
   });

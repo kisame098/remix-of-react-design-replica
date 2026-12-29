@@ -9,7 +9,7 @@
 
 export type UnitePack = 'niveau' | 'eleve' | 'copie' | 'forfait';
 
-export type IdOption = 'sujets' | 'corriges' | 'rapport' | 'impression' | 'correction' | 'notes' | 'surveillance';
+export type IdOption = 'sujets' | 'rapport' | 'impression' | 'correction' | 'notes' | 'surveillance';
 
 export interface OptionPack {
   id: IdOption;
@@ -22,8 +22,7 @@ export interface OptionPack {
 export const MATIERES_MAX = 8;
 
 export const OPTIONS_PACK: OptionPack[] = [
-  { id: 'sujets', nom: 'Sujets nouveaux', detail: `Jusqu'à ${MATIERES_MAX} matières, livrés le jour J`, prix: 30_000, unite: 'niveau' },
-  { id: 'corriges', nom: 'Corrigés et barèmes', detail: 'Pour que vos professeurs corrigent vite et tous pareil', prix: 10_000, unite: 'niveau' },
+  { id: 'sujets', nom: 'Sujets avec corrigés', detail: `Sujets nouveaux, corrigés et barèmes compris, jusqu'à ${MATIERES_MAX} matières, livrés le jour J`, prix: 30_000, unite: 'niveau' },
   { id: 'rapport', nom: 'Rapport de résultats', detail: 'Classement, statistiques et matières à renforcer', prix: 10_000, unite: 'niveau' },
   { id: 'impression', nom: 'Impression et livraison', detail: 'Les sujets imprimés, triés et apportés à l\'école', prix: 1_000, unite: 'eleve' },
   { id: 'correction', nom: 'Correction des copies', detail: 'Si vos professeurs ne sont pas disponibles', prix: 300, unite: 'copie' },
@@ -31,7 +30,7 @@ export const OPTIONS_PACK: OptionPack[] = [
   { id: 'surveillance', nom: 'Organisation sur place', detail: '2 personnes pendant 2 jours', prix: 60_000, unite: 'forfait' },
 ];
 
-export const OPTIONS_PAR_DEFAUT: IdOption[] = ['sujets', 'corriges'];
+export const OPTIONS_PAR_DEFAUT: IdOption[] = ['sujets'];
 
 export const LIBELLE_UNITE: Record<UnitePack, string> = {
   niveau: 'par niveau ou série',
