@@ -49,6 +49,11 @@ const Footer = () => {
                 </a>
               </li>
               <li>
+                <a href="#packs" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+                  Examen blanc
+                </a>
+              </li>
+              <li>
                 <a href="#temoignages" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
                   Témoignages
                 </a>

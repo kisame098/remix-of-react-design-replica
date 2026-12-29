@@ -23,14 +23,17 @@ const Header = () => {
           </Link>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-6 lg:gap-8">
-            <a href="#fonctionnalites" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+          <nav className="hidden lg:flex items-center gap-6 xl:gap-8">
+            <a href="#fonctionnalites" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap">
               Fonctionnalités
             </a>
-            <a href="#tarifs" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+            <a href="#tarifs" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap">
               Tarifs
             </a>
-            <a href="#contact" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+            <a href="#packs" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap">
+              Examen blanc
+            </a>
+            <a href="#contact" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap">
               Contact
             </a>
             <Link to="/telecharger" className="text-sm font-medium text-primary hover:text-primary/80 transition-colors whitespace-nowrap">
@@ -39,8 +42,8 @@ const Header = () => {
           </nav>
 
           {/* Desktop CTA */}
-          <div className="hidden md:flex items-center gap-4">
-            <Link to="/auth" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+          <div className="hidden lg:flex items-center gap-4">
+            <Link to="/auth" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap">
               Se connecter
             </Link>
             <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
@@ -55,7 +58,7 @@ const Header = () => {
 
           {/* Mobile Menu Button */}
           <button
-            className="md:hidden p-2"
+            className="lg:hidden p-2"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
           >
             {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -68,7 +71,7 @@ const Header = () => {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="md:hidden py-4 border-t border-border"
+            className="lg:hidden py-4 border-t border-border"
           >
             <nav className="flex flex-col gap-4">
               <a href="#fonctionnalites" className="text-sm font-medium text-muted-foreground hover:text-foreground">
@@ -76,6 +79,9 @@ const Header = () => {
               </a>
               <a href="#tarifs" className="text-sm font-medium text-muted-foreground hover:text-foreground">
                 Tarifs
+              </a>
+              <a href="#packs" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+                Examen blanc
               </a>
               <a href="#contact" className="text-sm font-medium text-muted-foreground hover:text-foreground">
                 Contact
