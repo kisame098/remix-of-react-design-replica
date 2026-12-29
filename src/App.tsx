@@ -83,7 +83,8 @@ const FinancementsOrganisme = lazy(() => import("./pages/formation/FinancementsO
 const Documents = lazy(() => import("./pages/formation/Documents"));
 const DocumentsEcole = lazy(() => import("./pages/DocumentsEcole"));
 // Examens nationaux (Bac, BFEM) — mode classique, écoles bêta.
-const PacksPage = lazy(() => import("./pages/Packs"));
+const PacksPage = lazy(() => import("./pages/packs/Packs"));
+const PackExamenBlancPage = lazy(() => import("./pages/packs/PackExamenBlanc"));
 const ExamensNationaux = lazy(() => import("./pages/examens/ExamensNationaux"));
 const SessionExamen = lazy(() => import("./pages/examens/SessionExamen"));
 const SaisieAnneeClasse = lazy(() => import("./pages/examens/SaisieAnneeClasse"));
@@ -272,6 +273,7 @@ const App = () => (
                     <Route path="/parametres" element={<RequirePermission adminOnly><SettingsPage /></RequirePermission>} />
                     {/* Packs : services vendus par SenClass (examen blanc). */}
                     <Route path="/packs" element={<ModeRoute mode="classique"><RequirePermission adminOnly><PacksPage /></RequirePermission></ModeRoute>} />
+                    <Route path="/packs/examen-blanc" element={<ModeRoute mode="classique"><RequirePermission adminOnly><PackExamenBlancPage /></RequirePermission></ModeRoute>} />
                     <Route path="/abonnement" element={<RequirePermission adminOnly><AbonnementPage /></RequirePermission>} />
                   </Route>
                 </Route>

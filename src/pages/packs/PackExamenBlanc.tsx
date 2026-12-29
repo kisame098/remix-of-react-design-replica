@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
@@ -14,7 +16,7 @@ const CHAMPS: { cle: keyof TailleExamen; nom: string; max: number }[] = [
   { cle: "matieres", nom: "Matières", max: MATIERES_MAX },
 ];
 
-const Packs = () => {
+const PackExamenBlanc = () => {
   const { school } = useAuth();
   const [choix, setChoix] = useState<IdOption[]>(OPTIONS_PAR_DEFAUT);
   // Texte tel que tapé : on doit pouvoir vider un champ avant d'écrire un nouveau nombre.
@@ -30,16 +32,16 @@ const Packs = () => {
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-6 pb-10">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Packs</h1>
-        <p className="text-sm text-muted-foreground">Les services que SenClass réalise pour votre école.</p>
-      </div>
-
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">Pack Examen blanc</h2>
-        <p className="text-sm text-muted-foreground">
-          Préparez vos élèves au BFEM et au Bac. Cochez seulement ce dont votre école a besoin&nbsp;: vous ne payez rien d'autre.
-        </p>
+      <div className="flex items-start gap-3">
+        <Link to="/packs" aria-label="Retour aux packs" className="mt-1 rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors">
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Pack Examen blanc</h1>
+          <p className="text-sm text-muted-foreground">
+            Préparez vos élèves au BFEM et au Bac. Cochez seulement ce dont votre école a besoin&nbsp;: vous ne payez rien d'autre.
+          </p>
+        </div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1fr_320px] items-start">
@@ -70,7 +72,7 @@ const Packs = () => {
         </div>
 
         <div className="bg-card rounded-xl border-2 border-primary p-6 xl:sticky xl:top-6">
-          <h3 className="font-semibold text-foreground mb-4">Votre estimation</h3>
+          <h2 className="font-semibold text-foreground mb-4">Votre estimation</h2>
           <div className="space-y-3 mb-5">
             {CHAMPS.map((c) => (
               <div key={c.cle} className="flex items-center justify-between gap-3">
@@ -131,4 +133,4 @@ const Packs = () => {
   );
 };
 
-export default Packs;
+export default PackExamenBlanc;
