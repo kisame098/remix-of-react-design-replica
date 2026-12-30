@@ -24,9 +24,9 @@
 const RESERVES = new Set(['www', 'maj', 'send', 'rsend', 'app', 'api', 'admin', 'mail', 'smtp', 'email', 'senclass',
   'platform', 'plateforme', 'status', 'docs', 'aide', 'blog', 'support', 'dev', 'staging', 'test']);
 const ORIGINE = 'senclass.pages.dev';
-const SUPABASE = 'https://gofwbpmmarwckwvcfbmp.supabase.co';
+const SUPABASE = 'https://cqofjntdvmxvnunnbwnq.supabase.co';
 // Clé publique (la même que dans l'application) : ne lit que les sites publiés.
-const CLE_PUBLIQUE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdvZndicG1tYXJ3Y2t3dmNmYm1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3ODkzNDEsImV4cCI6MjA5NDM2NTM0MX0.D5e-dtpYPAfF3fVurNMrF7dBViJdoGf0xgijMzEXvSY';
+const CLE_PUBLIQUE = 'sb_publishable_e49PMi0PqR2UgK2NCaDElg_7sAXjkrM';
 
 /** Pages du site, dans l'ordre du menu (src/siteEcole/edition.tsx, PAGES_INTERNES). */
 const PAGES = [
